@@ -9,7 +9,7 @@ Everything runs in Docker containers and starts with one command.
 * **Radio:** One live stream for every listener, with several ways to listen. Songs from the Thesaurarium can be queued to the live radio.
 * **Chat Rooms:** Public chat rooms, called frequencies.
 * **Omniscient AI:** Ask about music, artists or lyrics.
-* **Ingest:** Signed-in users add albums from a Spotify link or a search.
+* **Ingest:** Writers and admins add albums from a Spotify link, a search or a whole list. New albums stay private until an admin publishes them. Admins can also remove an album and restore it later.
 * **Video:** Films and episodes are packaged for HLS and DASH and played in the browser.
 
 ### `src/caligo-client`

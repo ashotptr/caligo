@@ -175,13 +175,15 @@ public class MusicRemovalStoreTests : IAsyncLifetime
         Assert.Null(await store.ClaimAsync(now.AddMinutes(1), now.AddMinutes(11), MusicRequest.PriorityNow));
 
         var again = await store.ClaimAsync(now.AddMinutes(6), now.AddMinutes(16), MusicRequest.PriorityNow);
-        var abandoned = await store.ClaimAsync(now.AddMinutes(30), now.AddMinutes(40), MusicRequest.PriorityLists);
 
         Assert.Equal((first.RequestId, 2), (again!.RequestId, again.Attempts));
-        Assert.Equal((second.RequestId, 2), (abandoned!.RequestId, abandoned.Attempts));
 
         await store.FinishAsync(again.RequestId, MusicRequest.AwaitingApproval, "Added.",
             new FetchOutcome(FetchResult.Fetched, "band-first", "Added.", 2, 2), "log", now);
+
+        var abandoned = await store.ClaimAsync(now.AddMinutes(30), now.AddMinutes(40), MusicRequest.PriorityLists);
+
+        Assert.Equal((second.RequestId, 2), (abandoned!.RequestId, abandoned.Attempts));
 
         Assert.Equal(1, await store.DecideAsync("band-first", MusicRequest.AwaitingApproval, MusicRequest.Published, "identity-admin", now, null));
 
