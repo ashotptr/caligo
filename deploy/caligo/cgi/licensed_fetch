@@ -1,0 +1,332 @@
+#!/root/CaligoEngine/venv/bin/python3
+import http.client
+import ipaddress
+import json
+import os
+import re
+import shutil
+import socket
+import struct
+import sys
+import tempfile
+import urllib.parse
+import zlib
+
+try:
+    from mutagen.id3 import ID3, TALB, TCOP, TIT2, TPE1, WCOP, WOAS, ID3NoHeaderError
+except ImportError:
+    ID3 = None
+
+MIXTAPE = "public_html/mixtape"
+MAX_TRACK_BYTES = int(os.environ.get("CALIGO_LICENSED_MAX_BYTES", str(150 * 1024 * 1024)))
+MAX_COVER_BYTES = 10 * 1024 * 1024
+MAX_REDIRECTS = 5
+MAX_TRACKS = 60
+ALLOWED = [host.strip().lower() for host in os.environ.get(
+    "CALIGO_LICENSED_HOSTS",
+    "jamendo.com,freemusicarchive.org,archive.org,ccmixter.org,audionautix.com,incompetech.com,ende.app").split(",")
+    if host.strip()]
+
+
+def chunk(text):
+    data = text.encode("utf-8")
+    sys.stdout.buffer.write(b"%X\r\n%s\r\n" % (len(data), data))
+    sys.stdout.buffer.flush()
+
+
+def say(line):
+    chunk(line + "\n")
+
+
+def finish():
+    sys.stdout.buffer.write(b"0\r\n\r\n")
+    sys.stdout.buffer.flush()
+
+
+def sanitize_filename(name):
+    name = name.replace(' ', '-')
+    name = re.sub(r'[^a-zA-Z0-9_.-]', '', name)
+    return name.lower()
+
+
+def allowed_host(host):
+    host = (host or "").lower().rstrip(".")
+    return any(host == allowed or host.endswith("." + allowed) for allowed in ALLOWED)
+
+
+def public_address(host, port):
+    try:
+        infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+    except socket.gaierror:
+        return None
+    addresses = [info[4][0] for info in infos]
+    if not addresses or any(not ipaddress.ip_address(address.split("%")[0]).is_global for address in addresses):
+        return None
+    return addresses[0]
+
+
+class PinnedConnection(http.client.HTTPSConnection):
+    def __init__(self, host, address, port, timeout):
+        super().__init__(host, port, timeout=timeout)
+        self._address = address
+
+    def connect(self):
+        connection = socket.create_connection((self._address, self.port), self.timeout)
+        self.sock = self._context.wrap_socket(connection, server_hostname=self.host)
+
+
+def vet(url):
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" or not parts.hostname or not allowed_host(parts.hostname):
+        raise ValueError("only https links to the allowed music sites work")
+    port = parts.port or 443
+    address = public_address(parts.hostname, port)
+    if address is None:
+        raise ValueError("the link does not point to a public server")
+    path = (parts.path or "/") + ("?" + parts.query if parts.query else "")
+    return parts.hostname, address, port, path
+
+
+def fetch(url, target, limit):
+    for _ in range(MAX_REDIRECTS + 1):
+        host, address, port, path = vet(url)
+        connection = PinnedConnection(host, address, port, 60)
+        try:
+            connection.request("GET", path, headers={"User-Agent": "Caligo", "Accept": "*/*"})
+            response = connection.getresponse()
+            if response.status in (301, 302, 303, 307, 308):
+                location = response.getheader("Location")
+                if not location:
+                    raise ValueError("a redirect without a target")
+                url = urllib.parse.urljoin(url, location)
+                continue
+            if response.status != 200:
+                raise ValueError(f"the server answered {response.status}")
+            size = 0
+            with open(target, "wb") as output:
+                while True:
+                    block = response.read(65536)
+                    if not block:
+                        break
+                    size += len(block)
+                    if size > limit:
+                        raise ValueError("the file is too big")
+                    output.write(block)
+            return size
+        finally:
+            connection.close()
+    raise ValueError("too many redirects")
+
+
+def is_mp3(path):
+    with open(path, "rb") as source:
+        head = source.read(3)
+    return head == b"ID3" or (len(head) >= 2 and head[0] == 0xFF and (head[1] & 0xE0) == 0xE0)
+
+
+def image_extension(path):
+    with open(path, "rb") as source:
+        head = source.read(12)
+    if head.startswith(b"\x89PNG"):
+        return ".png"
+    if head.startswith(b"\xff\xd8"):
+        return ".jpg"
+    if head.startswith(b"RIFF") and head[8:12] == b"WEBP":
+        return ".webp"
+    return None
+
+
+def plain_cover(path, title, size=300):
+    seed = zlib.crc32(title.encode("utf-8"))
+    colour = bytes(((seed >> shift) & 0x7F) + 32 for shift in (0, 8, 16))
+    rows = b"".join(b"\x00" + colour * size for _ in range(size))
+
+    def part(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    with open(path, "wb") as output:
+        output.write(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+                     + part(b"IDAT", zlib.compress(rows, 9)) + part(b"IEND", b""))
+
+
+def tag(path, title, artist, album, licence, attribution, source):
+    if ID3 is None:
+        return
+    try:
+        tags = ID3(path)
+    except ID3NoHeaderError:
+        tags = ID3()
+    tags.add(TIT2(encoding=3, text=title))
+    tags.add(TPE1(encoding=3, text=artist))
+    tags.add(TALB(encoding=3, text=album))
+    if licence.get("url"):
+        tags.add(WCOP(url=licence["url"]))
+    notice = " · ".join(part for part in (licence.get("name"), attribution) if part)
+    if notice:
+        tags.add(TCOP(encoding=3, text=notice))
+    if source.get("url"):
+        tags.add(WOAS(url=source["url"]))
+    tags.save(path)
+
+
+def text(value, limit=300):
+    return value.strip()[:limit] if isinstance(value, str) and value.strip() else None
+
+
+def licence_of(value):
+    value = value if isinstance(value, dict) else {}
+    return {"name": text(value.get("name"), 120), "url": text(value.get("url"), 500)}
+
+
+def link_of(value):
+    value = value if isinstance(value, dict) else {}
+    return {"name": text(value.get("name"), 120), "url": text(value.get("url"), 500)}
+
+
+def existing(folder, owner):
+    say(f">> Album found at {folder}. Updating permissions...")
+    path = os.path.join(MIXTAPE, folder, "metadata.json")
+    try:
+        with open(path, encoding="utf-8") as source:
+            metadata = json.load(source)
+    except (OSError, ValueError):
+        say("   Metadata update error: the album has no readable metadata.json")
+        return
+    owners = metadata.get("owners") if isinstance(metadata, dict) else None
+    if isinstance(owners, list):
+        if owner not in owners:
+            owners.append(owner)
+            with open(path, "w", encoding="utf-8") as target:
+                json.dump(metadata, target, indent=4, ensure_ascii=False)
+            say(f"   User '{owner}' added to owners.")
+    else:
+        say("   Album is public. No changes required.")
+
+
+def fetch_album(request):
+    title = text(request.get("title"))
+    artist = text(request.get("artist"))
+    owner = text(request.get("owner"), 256)
+    tracks = request.get("tracks") if isinstance(request.get("tracks"), list) else []
+    licence = licence_of(request.get("licence"))
+    attribution = text(request.get("attribution"), 500)
+    source = link_of(request.get("source"))
+
+    if not title or not artist or not owner or not tracks or len(tracks) > MAX_TRACKS or not licence["name"]:
+        say("FAILURE: send a title, an artist, the licence and up to 60 tracks.")
+        return
+
+    folder = sanitize_filename(f"{artist}-{title}")
+    if not folder or folder in (".", ".."):
+        say("FAILURE: the title and artist need some letters or digits.")
+        return
+
+    if os.path.exists(os.path.join(MIXTAPE, folder)):
+        existing(folder, owner)
+        return
+
+    say(f">> Queueing {len(tracks)} tracks...")
+    work = tempfile.mkdtemp(prefix="licensed-")
+    try:
+        saved = []
+        for index, track in enumerate(tracks):
+            track = track if isinstance(track, dict) else {}
+            track_title = text(track.get("title")) or f"Track {index + 1}"
+            say(f"[{index + 1}/{len(tracks)}] Downloading: {track_title}")
+            name = f"{index + 1:02d}-{sanitize_filename(track_title) or 'track'}.mp3"
+            target = os.path.join(work, name)
+            try:
+                fetch(str(track.get("url") or ""), target, MAX_TRACK_BYTES)
+                if not is_mp3(target):
+                    raise ValueError("the file is not an mp3")
+                track_licence = licence_of(track.get("licence")) if track.get("licence") else licence
+                track_attribution = text(track.get("attribution"), 500) or attribution
+                track_source = link_of(track.get("source")) if track.get("source") else source
+                tag(target, track_title, artist, title, track_licence, track_attribution, track_source)
+                entry = {"file": name, "title": track_title}
+                if track.get("licence"):
+                    entry["licence"] = track_licence
+                if track.get("attribution"):
+                    entry["attribution"] = track_attribution
+                if track.get("source"):
+                    entry["source"] = track_source
+                saved.append(entry)
+            except (OSError, ValueError, http.client.HTTPException) as error:
+                if os.path.exists(target):
+                    os.remove(target)
+                say(f"   Failed: {error}")
+
+        if not saved:
+            say("FAILURE: No tracks downloaded.")
+            return
+
+        say(">> Handling Cover Art...")
+        cover = None
+        if request.get("cover"):
+            candidate = os.path.join(work, "cover")
+            try:
+                fetch(str(request["cover"]), candidate, MAX_COVER_BYTES)
+                extension = image_extension(candidate)
+                if extension:
+                    cover = "a" + extension
+                    os.replace(candidate, os.path.join(work, cover))
+                else:
+                    os.remove(candidate)
+            except (OSError, ValueError, http.client.HTTPException) as error:
+                if os.path.exists(candidate):
+                    os.remove(candidate)
+                say(f"   Cover download failed: {error}")
+        if cover is None:
+            cover = "a.png"
+            plain_cover(os.path.join(work, cover), title)
+
+        metadata = {
+            "albumTitle": title,
+            "albumArtist": artist,
+            "coverFile": cover,
+            "tracks": saved,
+            "owners": [owner],
+            "licence": licence,
+            "source": source
+        }
+        if attribution:
+            metadata["attribution"] = attribution
+        with open(os.path.join(work, "metadata.json"), "w", encoding="utf-8") as output:
+            json.dump(metadata, output, indent=4, ensure_ascii=False)
+
+        destination = os.path.join(MIXTAPE, folder)
+        if os.path.exists(destination):
+            existing(folder, owner)
+            return
+        shutil.move(work, destination)
+        work = None
+        say(f"SUCCESS. Album ready at: {folder}")
+    finally:
+        if work and os.path.isdir(work):
+            shutil.rmtree(work, ignore_errors=True)
+
+
+def main():
+    sys.stdout.buffer.write(
+        b"HTTP/1.1 200 OK\r\n"
+        b"Content-Type: text/plain; charset=utf-8\r\n"
+        b"Cache-Control: no-cache, no-transform\r\n"
+        b"X-Accel-Buffering: no\r\n"
+        b"Transfer-Encoding: chunked\r\n\r\n")
+
+    try:
+        length = int(os.environ.get("CONTENT_LENGTH") or 0)
+        request = json.loads(sys.stdin.buffer.read(length).decode("utf-8")) if 0 < length <= 1024 * 1024 else {}
+    except (ValueError, UnicodeDecodeError):
+        request = {}
+
+    try:
+        fetch_album(request if isinstance(request, dict) else {})
+    except OSError as error:
+        say(f"FAILURE: {error.strerror or error}.")
+
+    finish()
+
+
+if __name__ == "__main__":
+    main()

@@ -21,11 +21,6 @@ public class CaligoController : ApiControllerBase
         _caligo = caligo;
     }
 
-    [HttpPost("ingest")]
-    [Authorize]
-    public async Task<IActionResult> Ingest(IngestRequest request, CancellationToken cancellationToken) =>
-        await StreamAsync(_caligo.Ingest(request.Query, CurrentCaller()), cancellationToken);
-
     [HttpPost("radio-queue")]
     public async Task<IActionResult> QueueToRadio(QueueTrackRequest request, CancellationToken cancellationToken) =>
         Respond(await _caligo.QueueAsync(new QueueTrackCommand(request.ContentId), CurrentCaller(), cancellationToken));

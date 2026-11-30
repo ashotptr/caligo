@@ -27,6 +27,8 @@ import LabRunPage from './pages/LabRunPage';
 import RadioPage from './pages/RadioPage';
 import ChatRoomsPage from './pages/ChatRoomsPage';
 import OmniscientPage from './pages/OmniscientPage';
+import PeoplePage from './pages/PeoplePage';
+import CurationPage from './pages/CurationPage';
 import FogGate from './components/FogGate';
 import IngestPanel from './components/IngestPanel';
 import PlayerBar from './components/PlayerBar';
@@ -65,10 +67,12 @@ const App = () => {
           {hasRole('Admin', 'Writer') && <NavLink to="/dashboard" className="nav-btn">My Posts</NavLink>}
           {hasRole('Admin') && <NavLink to="/insights" className="nav-btn">Insights</NavLink>}
           {hasRole('Admin') && <NavLink to="/lab" className="nav-btn">Lab</NavLink>}
+          {hasRole('Admin', 'Writer') && <NavLink to="/curation" className="nav-btn">Curation</NavLink>}
+          {hasRole('Admin') && <NavLink to="/people" className="nav-btn">People</NavLink>}
           {hasRole('Admin', 'Writer') && <NavLink to="/posts/new" className="nav-btn">Write</NavLink>}
         </nav>
 
-        {isAuthenticated && <IngestPanel />}
+        {hasRole('Admin', 'Writer') && <IngestPanel />}
       </aside>
 
       {menuOpen && <div className="sidebar-scrim" onClick={() => setMenuOpen(false)} />}
@@ -108,10 +112,12 @@ const App = () => {
               <Route path="/insights" element={<InsightsPage />} />
               <Route path="/lab" element={<LabRunPage />} />
               <Route path="/lab/:runId" element={<LabRunPage />} />
+              <Route path="/people" element={<PeoplePage />} />
             </Route>
 
             <Route element={<RequireRole roles={['Admin', 'Writer']} />}>
               <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/curation" element={<CurationPage />} />
               <Route path="/posts/new" element={<PostEditorPage />} />
               <Route path="/posts/:id/edit" element={<PostEditorPage />} />
               <Route path="/posts/:id/stats" element={<PostStatsPage />} />

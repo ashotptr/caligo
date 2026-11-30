@@ -12,6 +12,7 @@ namespace Caligo.Catalog.UnitTests;
 public class ThesaurariumServiceTests
 {
     private static readonly Caller Reader = new("identity-1", false);
+    private static readonly Caller Writer = new("identity-writer", false, IsWriter: true);
     private static readonly Caller Admin = new("identity-admin", true);
 
     private readonly Mock<ICollectionStore> _store = new();
@@ -24,6 +25,7 @@ public class ThesaurariumServiceTests
     public ThesaurariumServiceTests()
     {
         _viewer.Setup(v => v.HiddenAsync(It.IsAny<CancellationToken>())).ReturnsAsync(HiddenMusic.None);
+        _viewer.Setup(v => v.PublicHiddenAsync(It.IsAny<CancellationToken>())).ReturnsAsync(HiddenMusic.None);
         _viewer.Setup(v => v.UserName).Returns("ashot");
         _engine.Setup(e => e.IsConfigured).Returns(true);
         _store.Setup(s => s.OwnsAsync(It.IsAny<int>(), Reader.UserId!, It.IsAny<CancellationToken>())).ReturnsAsync(true);
@@ -142,44 +144,6 @@ public class ThesaurariumServiceTests
     }
 
     [Fact]
-    public void Guests_CannotIngest()
-    {
-        var result = Caligo().Ingest("Radiohead OK Computer", Caller.Anonymous);
-
-        Assert.Equal(ResultStatus.Unauthorized, result.Status);
-        Assert.Equal("ACCESS DENIED: LOGIN REQUIRED", result.Error);
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("  ")]
-    public void AnEmptyIngest_IsRejected(string query)
-    {
-        var result = Caligo().Ingest(query, Reader);
-
-        Assert.Equal(ResultStatus.Invalid, result.Status);
-    }
-
-    [Fact]
-    public async Task Ingest_StreamsCaligosLinesUnderThePlatformName_AndSyncsAfterwards()
-    {
-        _engine.Setup(e => e.RequestSongAsync("ashot", "OK Computer", It.IsAny<CancellationToken>()))
-               .Returns(Lines("> Queueing 12 tracks...", "SUCCESS. Album ready at: ok-computer"));
-
-        var result = Caligo().Ingest(" OK Computer ", Reader);
-        var lines = new List<string>();
-
-        await foreach (var line in result.Value!)
-        {
-            lines.Add(line);
-            _sync.Verify(s => s.Request(), Times.Never);
-        }
-
-        Assert.Equal(2, lines.Count);
-        _sync.Verify(s => s.Request(), Times.Once);
-    }
-
-    [Fact]
     public async Task SignedInListeners_KeepTheirAiMemoryOnTheirAccount()
     {
         _engine.Setup(e => e.AskAsync("user-identity-1", "who sang Creep", It.IsAny<CancellationToken>()))
@@ -252,7 +216,7 @@ public class ThesaurariumServiceTests
     [Fact]
     public async Task APrivateSongOfSomeoneElse_StaysOffTheLiveRadio()
     {
-        _viewer.Setup(v => v.HiddenAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Hiding(8));
+        _viewer.Setup(v => v.PublicHiddenAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Hiding(8));
         _mixtape.Setup(m => m.TrackAsync(8, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new MixtapeTrack("private-album", "secret.mp3", "Secret", "Someone", "Private"));
 
@@ -263,9 +227,22 @@ public class ThesaurariumServiceTests
     }
 
     [Fact]
+    public async Task AnOwnersOwnPrivateSong_StillStaysOffTheLiveRadio()
+    {
+        _viewer.Setup(v => v.PublicHiddenAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Hiding(8));
+        _mixtape.Setup(m => m.TrackAsync(8, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MixtapeTrack("my-album", "mine.mp3", "Mine", "Me", "Private"));
+
+        var result = await Caligo().QueueAsync(new QueueTrackCommand(8), Writer);
+
+        Assert.Equal(ResultStatus.NotFound, result.Status);
+        _engine.Verify(e => e.QueueToRadioAsync(It.IsAny<RadioQueueRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task APrivateAlbumOfSomeoneElse_StaysOutOfTheRotation()
     {
-        _viewer.Setup(v => v.HiddenAsync(It.IsAny<CancellationToken>()))
+        _viewer.Setup(v => v.PublicHiddenAsync(It.IsAny<CancellationToken>()))
                .ReturnsAsync(new HiddenMusic(Array.Empty<int>(), Array.Empty<int>(), new[] { 3 }, Array.Empty<int>()));
         _mixtape.Setup(m => m.AlbumFolderAsync(3, It.IsAny<CancellationToken>())).ReturnsAsync("private-album");
 
@@ -323,7 +300,6 @@ public class ThesaurariumServiceTests
     {
         _engine.Setup(e => e.IsConfigured).Returns(false);
 
-        Assert.Equal(ResultStatus.Unavailable, Caligo().Ingest("x", Reader).Status);
         Assert.Equal(ResultStatus.Unavailable, (await Caligo().QueueAsync(new QueueTrackCommand(1), Reader)).Status);
         Assert.Equal(ResultStatus.Unavailable, (await Caligo().AskAsync(new AskCommand("x", null), Reader)).Status);
     }

@@ -10,6 +10,8 @@ public record AskAnswer(string? Text, IReadOnlyList<AskSong> Songs);
 
 public record RotationRequest(string Folder, string? File, string? Artist, string? Album, string? Title);
 
+public record MusicAdminRequest(string Action, string Folder, int? Id = null);
+
 public record CaligoTrack(string Title, string AudioUrl);
 
 public record MixtapeTrack(string Folder, string File, string Title, string Artist, string Album);

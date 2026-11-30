@@ -207,6 +207,11 @@ def album_palettes(state):
     if root is None:
         return {"albums": 0}
     done = 0
+    folders = {metadata.parent.name for metadata in root.glob("mixtape/*/metadata.json")}
+    pruned = 0
+    if folders:
+        with state.engine.begin() as connection:
+            pruned = connection.execute(delete(albums).where(albums.c.folder.not_in(folders))).rowcount
     for metadata in sorted(root.glob("mixtape/*/metadata.json")):
         cover = json.loads(metadata.read_text(encoding="utf-8")).get("coverFile")
         path = metadata.parent / cover if cover else None
@@ -218,7 +223,7 @@ def album_palettes(state):
                                         "colors": [{"color": colour, "share": share} for colour, share in colours],
                                         "accent": covers.accent(colours), "updated_at": now()}, ["folder"])
         done += 1
-    return {"albums": done}
+    return {"albums": done, "pruned": pruned}
 
 
 def score_comment(state, comment_id, content_id, body, source):

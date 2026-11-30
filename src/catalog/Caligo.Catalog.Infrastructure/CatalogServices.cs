@@ -54,6 +54,17 @@ namespace Caligo.Catalog.Infrastructure
             services.AddScoped<IActivityStore, ActivityStore>();
             services.AddScoped<IInsights, InsightsReader>();
             services.AddScoped<IMusicImportStore, MusicImportStore>();
+            services.AddScoped<IMusicRemovalStore, MusicRemovalStore>();
+            services.AddScoped<IMusicRequestStore, MusicRequestStore>();
+            services.AddScoped<IPendingMusic, PendingMusicReader>();
+            services.AddSingleton<IMusicDisk, MusicDisk>();
+            services.AddScoped<IMusicWorkerStore, MusicWorkerStore>();
+            services.AddScoped<IArtistWatchStore, ArtistWatchStore>();
+            services.AddOptions<MusicRules>().BindConfiguration(MusicRules.SectionName);
+            services.AddSingleton(provider => provider.GetRequiredService<IOptions<MusicRules>>().Value);
+            services.AddOptions<SpotifyOptions>().BindConfiguration(SpotifyOptions.SectionName);
+            services.AddSingleton<SpotifyTokenCache>();
+            services.AddOptions<JamendoOptions>().BindConfiguration(JamendoOptions.SectionName);
             services.AddSingleton<IMusicLibrary, CaligoMusicLibrary>();
 
             services.AddOptions<MediaRules>().BindConfiguration(MediaRules.SectionName);
@@ -80,6 +91,12 @@ namespace Caligo.Catalog.Infrastructure
             services.AddScoped<PackagingService>();
             services.AddScoped<CollectionService>();
             services.AddScoped<CaligoService>();
+            services.AddScoped<MusicRemovalService>();
+            services.AddScoped<MusicRequestService>();
+            services.AddScoped<MusicWorker>();
+            services.AddScoped<MusicBatchService>();
+            services.AddScoped<LicensedMusicService>();
+            services.AddScoped<NewReleaseScanner>();
 
             return services;
         }

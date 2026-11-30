@@ -22,28 +22,6 @@ public partial class CaligoService
         _sync = sync;
     }
 
-    public Result<IAsyncEnumerable<string>> Ingest(string? query, Caller caller)
-    {
-        if (!_engine.IsConfigured)
-        {
-            return Result<IAsyncEnumerable<string>>.Unavailable("Caligo isn't connected here.");
-        }
-
-        if (!caller.IsAuthenticated || _viewer.UserName is not { Length: > 0 } user)
-        {
-            return Result<IAsyncEnumerable<string>>.Unauthorized("ACCESS DENIED: LOGIN REQUIRED");
-        }
-
-        var cleaned = query?.Trim();
-
-        if (string.IsNullOrEmpty(cleaned) || cleaned.Length > MaxQueryLength)
-        {
-            return Result<IAsyncEnumerable<string>>.Invalid($"Send a Spotify link or a search of up to {MaxQueryLength} characters.");
-        }
-
-        return Result<IAsyncEnumerable<string>>.Ok(Synced(_engine.RequestSongAsync(user, cleaned)));
-    }
-
     public async Task<Result<RadioQueueResult>> QueueAsync(
         QueueTrackCommand command, Caller caller, CancellationToken cancellationToken = default)
     {
@@ -52,7 +30,7 @@ public partial class CaligoService
             return Result<RadioQueueResult>.Unavailable("Caligo isn't connected here.");
         }
 
-        var hidden = await _viewer.HiddenAsync(cancellationToken);
+        var hidden = await _viewer.PublicHiddenAsync(cancellationToken);
 
         if (hidden.ContentIds.Contains(command.ContentId) ||
             await _mixtape.TrackAsync(command.ContentId, cancellationToken) is not { } track)
@@ -115,7 +93,7 @@ public partial class CaligoService
             return Result<IAsyncEnumerable<string>>.Unavailable("Caligo isn't connected here.");
         }
 
-        var hidden = await _viewer.HiddenAsync(cancellationToken);
+        var hidden = await _viewer.PublicHiddenAsync(cancellationToken);
         RotationRequest? request = null;
 
         if (command.ContentId is { } contentId)

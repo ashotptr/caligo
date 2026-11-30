@@ -1,11 +1,8 @@
 import { useRef, useState } from 'react';
-import { streamFailure, streamLines, toneOf } from '../caligoStream';
+import { apiError } from '../api/errors';
+import { isWaiting, useAddMusicMutation, useGetMusicRequestQuery } from '../api/musicApi';
+import type { MusicRequest } from '../api/musicApi';
 import type { StreamTone } from '../caligoStream';
-
-interface Status {
-  text: string;
-  tone: StreamTone;
-}
 
 const DownloadIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -28,41 +25,60 @@ const LoadingIcon = () => (
   </svg>
 );
 
+const TONES: Record<MusicRequest['status'], StreamTone> = {
+  queued: 'muted',
+  fetching: 'main',
+  awaiting_approval: 'done',
+  published: 'done',
+  duplicate: 'success',
+  rejected: 'error',
+  failed: 'error',
+  cancelled: 'error',
+  unresolved: 'error',
+  removed: 'error'
+};
+
+const describe = (request: MusicRequest) =>
+  request.status === 'failed' && request.message ? `${request.statusText} ${request.message}` : request.statusText;
+
 const IngestPanel = () => {
   const [query, setQuery] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [used, setUsed] = useState(false);
-  const [status, setStatus] = useState<Status | null>(null);
+  const [requestId, setRequestId] = useState<number | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [addMusic, { isLoading: sending }] = useAddMusicMutation();
   const input = useRef<HTMLInputElement>(null);
+
+  const { currentData: request } = useGetMusicRequestQuery(requestId ?? 0, { skip: requestId === null });
+  const waiting = requestId !== null && (request === undefined || isWaiting(request));
+
+  useGetMusicRequestQuery(requestId ?? 0, { skip: !waiting, pollingInterval: 2000 });
 
   const ingest = async () => {
     const cleaned = query.trim();
 
-    if (!cleaned || busy) {
+    if (!cleaned || sending) {
       return;
     }
 
-    setQuery('');
-    setBusy(true);
-    setStatus({ text: '> INITIALIZING UPLINK...', tone: 'muted' });
-
-    let tone: StreamTone = 'muted';
+    setFailure(null);
 
     try {
-      const ended = await streamLines('/api/caligo/ingest', { query: cleaned }, line => {
-        tone = toneOf(line, tone);
-        setStatus({ text: `> ${line}`, tone });
-      });
+      const queued = await addMusic(cleaned).unwrap();
 
-      setStatus(ended ? { text: '> DONE. REFRESH TO VIEW.', tone: 'done' } : { text: '> CONNECTION ERROR', tone: 'error' });
+      setQuery('');
+      setRequestId(queued.requestId);
     } catch (err) {
-      setStatus({ text: `> ${streamFailure(err)}`, tone: 'error' });
+      setFailure(apiError(err, 'CONNECTION ERROR'));
     } finally {
-      setBusy(false);
-      setUsed(true);
       window.setTimeout(() => input.current?.focus(), 0);
     }
   };
+
+  const status = failure
+    ? { text: failure, tone: 'error' as StreamTone }
+    : request
+      ? { text: describe(request), tone: TONES[request.status] }
+      : sending ? { text: 'Sending...', tone: 'muted' as StreamTone } : null;
 
   return (
     <div className="acquisition-panel">
@@ -71,10 +87,10 @@ const IngestPanel = () => {
           ref={input}
           type="text"
           className="caligo-input"
-          placeholder={busy ? 'Processing...' : used ? 'Use Link...' : 'Use Spotify Link or Search...'}
+          placeholder={sending ? 'Processing...' : 'Use Spotify Link or Search...'}
           autoComplete="off"
           maxLength={500}
-          disabled={busy}
+          disabled={sending}
           value={query}
           aria-label="Spotify link or search"
           onChange={event => setQuery(event.target.value)}
@@ -82,11 +98,11 @@ const IngestPanel = () => {
             if (event.key === 'Enter') ingest();
           }}
         />
-        <button type="button" className="acquire-btn" title="Ingest" aria-label="Ingest" onClick={ingest} disabled={busy}>
-          {busy ? <LoadingIcon /> : <DownloadIcon />}
+        <button type="button" className="acquire-btn" title="Ingest" aria-label="Ingest" onClick={ingest} disabled={sending}>
+          {sending || waiting ? <LoadingIcon /> : <DownloadIcon />}
         </button>
       </div>
-      {status && <div className={`status-line ingest-status ${status.tone}`}>{status.text}</div>}
+      {status && <div className={`status-line ingest-status ${status.tone}`}>{`> ${status.text}`}</div>}
     </div>
   );
 };

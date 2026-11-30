@@ -26,9 +26,9 @@ from caligo_ml.deep.onnx_models import OnnxSpectrogramClassifier
 from caligo_ml.evaluation import reference_bins
 from caligo_ml.features.audio import RATE
 from caligo_ml.features.text import tfidf_words
-from caligo_ml.service import jobs, scoring
+from caligo_ml.service import jobs, library, scoring
 from caligo_ml.service.app import app
-from caligo_ml.service.store import comments, create_database, job_runs, predictions, problems, songs
+from caligo_ml.service.store import albums, comments, create_database, job_runs, predictions, problems, songs
 from caligo_ml.tasks import TASKS
 from caligo_ml.training import prediction_reference
 
@@ -287,7 +287,11 @@ def test_genre_corrections_count_towards_accuracy(client):
 
 
 def test_album_covers_get_a_palette(client):
-    assert jobs.run(client.app.state.ml, "album_palettes") == {"albums": 1}
+    with client.app.state.ml.engine.begin() as connection:
+        connection.execute(insert(albums).values(folder="removed album", cover="a.png", colors=[], accent=None,
+                                                 updated_at=jobs.now()))
+
+    assert jobs.run(client.app.state.ml, "album_palettes") == {"albums": 1, "pruned": 1}
     palette = client.get("/albums", params={"folder": ALBUM}).json()
 
     assert palette["accent"] is not None
@@ -404,3 +408,23 @@ def test_predictions_are_compared_week_over_week(client):
     assert report["spam"]["rows"] >= 60
     assert report["genre"]["name"] == "genre" and report["genre"]["status"] == "drift"
     assert quiet == []
+
+
+def test_private_albums_stay_out_of_public_answers(client, music):
+    metadata = music / "mixtape" / ALBUM / "metadata.json"
+    original = metadata.read_text(encoding="utf-8")
+    radio = client.get("/songs", params={"uri": "/music/first-again.mp3"}).json()
+
+    assert {entry["title"] for entry in radio["similar"]} == {"Second", "Third"}
+
+    metadata.write_text(json.dumps({**json.loads(original), "owners": ["ann"]}), encoding="utf-8")
+    library.privacy.clear()
+    try:
+        assert client.get("/songs", params={"uri": f"/mixtape/{ALBUM}/one.mp3"}).status_code == 404
+        assert client.get("/albums", params={"folder": ALBUM}).status_code == 404
+        assert client.get("/songs", params={"uri": "/music/first-again.mp3"}).json()["similar"] == []
+    finally:
+        metadata.write_text(original, encoding="utf-8")
+        library.privacy.clear()
+
+    assert client.get("/albums", params={"folder": ALBUM}).status_code == 200

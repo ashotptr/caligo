@@ -1,5 +1,7 @@
 namespace Caligo.Catalog.Application.Music;
 
+public record TrackLicence(string Name, string? Url, string? Attribution, string? SourceName, string? SourceUrl);
+
 public record LibraryTrack(
     string AudioUri,
     string Title,
@@ -9,7 +11,8 @@ public record LibraryTrack(
     DateOnly AddedOn,
     int? TrackNumber,
     string? Label,
-    IReadOnlyList<string> Genres);
+    IReadOnlyList<string> Genres,
+    TrackLicence? Licence = null);
 
 public record LibraryRelease(
     string Title,

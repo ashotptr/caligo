@@ -67,6 +67,12 @@ namespace Caligo.Catalog.Infrastructure.Persistence
 
         public DbSet<Collection> Collections => Set<Collection>();
         public DbSet<CollectionTitle> CollectionTitles => Set<CollectionTitle>();
+        public DbSet<MusicRemoval> MusicRemovals => Set<MusicRemoval>();
+        public DbSet<MusicRemovalItem> MusicRemovalItems => Set<MusicRemovalItem>();
+        public DbSet<MusicRequest> MusicRequests => Set<MusicRequest>();
+        public DbSet<MusicLicence> MusicLicences => Set<MusicLicence>();
+        public DbSet<MusicArtistWatch> MusicArtistWatches => Set<MusicArtistWatch>();
+        public DbSet<Music.MusicWorkerRow> MusicWorker => Set<Music.MusicWorkerRow>();
 
         public DbSet<PopularContentRow> PopularContent => Set<PopularContentRow>();
         public DbSet<ActiveUserRow> ActiveUsers => Set<ActiveUserRow>();
@@ -198,6 +204,51 @@ namespace Caligo.Catalog.Infrastructure.Persistence
             {
                 title.ToTable("collectiontitle").HasKey(e => new { e.CollectionId, e.ContentId });
                 title.Property(e => e.AddedAt).HasColumnType(Timestamp);
+            });
+
+            model.Entity<MusicRemoval>(removal =>
+            {
+                removal.ToTable("musicremoval").HasKey(e => e.RemovalId);
+                removal.Property(e => e.RestorePayload).HasColumnType("jsonb");
+                removal.Property(e => e.Snapshot).HasColumnType("jsonb");
+                removal.Property(e => e.Stats).HasColumnType("jsonb");
+                removal.Property(e => e.RemovedAt).HasColumnType(Timestamp);
+                removal.Property(e => e.RestoredAt).HasColumnType(Timestamp);
+            });
+            model.Entity<MusicRemovalItem>(item =>
+            {
+                item.ToTable("musicremovalitem").HasKey(e => new { e.RemovalId, e.SongId });
+            });
+            model.Entity<MusicRequest>(request =>
+            {
+                request.ToTable("musicrequest").HasKey(e => e.RequestId);
+                request.Property(e => e.Payload).HasColumnType("jsonb");
+                request.Property(e => e.NextAttemptAt).HasColumnType(Timestamp);
+                request.Property(e => e.ClaimedUntil).HasColumnType(Timestamp);
+                request.Property(e => e.CreatedAt).HasColumnType(Timestamp);
+                request.Property(e => e.UpdatedAt).HasColumnType(Timestamp);
+                request.Property(e => e.DecidedAt).HasColumnType(Timestamp);
+            });
+
+            model.Entity<MusicLicence>(licence =>
+            {
+                licence.ToTable("musiclicence").HasKey(e => e.ContentId);
+                licence.Property(e => e.UpdatedAt).HasColumnType(Timestamp);
+            });
+            model.Entity<MusicArtistWatch>(watch =>
+            {
+                watch.ToTable("musicartistwatch").HasKey(e => e.ArtistId);
+                watch.Property(e => e.ArtistId).ValueGeneratedNever();
+                watch.Property(e => e.LastCheckedAt).HasColumnType(Timestamp);
+            });
+            model.Entity<Music.MusicWorkerRow>(worker =>
+            {
+                worker.ToTable("musicworker").HasKey(e => e.WorkerId);
+                worker.Property(e => e.LastScan).HasColumnType("jsonb");
+                worker.Property(e => e.RunNowUntil).HasColumnType(Timestamp);
+                worker.Property(e => e.WindowStartedAt).HasColumnType(Timestamp);
+                worker.Property(e => e.LastScanAt).HasColumnType(Timestamp);
+                worker.Property(e => e.UpdatedAt).HasColumnType(Timestamp);
             });
 
             model.Entity<PopularContentRow>().HasNoKey().ToView("popularcontent");

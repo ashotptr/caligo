@@ -119,6 +119,11 @@ services:
       Demo__PlanPath: /demo/plan.json
       Catalog__CaligoEngineUrl: "http://caligo:8080"
       Catalog__CaligoDataRoot: "/caligo/data"
+      Catalog__CaligoRemovedRoot: "/caligo/removed"
+      Music__Spotify__ClientId: ${SPOTIFY_CLIENT_ID:-}
+      Music__Spotify__ClientSecret: ${SPOTIFY_CLIENT_SECRET:-}
+      Music__NewReleasesEnabled: ${MUSIC_NEW_RELEASES:-false}
+      Music__Jamendo__ClientId: ${JAMENDO_CLIENT_ID:-}
       Media__Enabled: ${MEDIA_ENABLED:-false}
       Media__SigningKey: ${MEDIA_SIGNING_KEY:-}
       Media__IncomingPath: "/media/incoming"
@@ -126,6 +131,7 @@ services:
       - ../../data/prod/dpkeys:/home/app/.aspnet/DataProtection-Keys
       - ../../src/caligo/public_html:/caligo/public_html:ro
       - ../../src/caligo/data:/caligo/data:ro
+      - ../../data/prod/caligo-removed:/caligo/removed:ro
       - ../../media/incoming:/media/incoming:ro
       - ../../data/prod/demo:/demo
     networks:
@@ -404,6 +410,7 @@ services:
       - ../../src/caligo/data:/root/CaligoEngine/data
       - ../../src/caligo/user_memories:/root/CaligoEngine/user_memories
       - ../../data/prod/caligo-home:/caligo-state/home
+      - ../../data/prod/caligo-removed:/caligo-state/removed
       - ../../src/caligo/chat_rooms.txt:/caligo-state/chat_rooms.txt
       - ../../src/caligo/cgi_debug.log:/caligo-state/cgi_debug.log
       - ../../src/caligo/agent_memory.json:/caligo-state/agent_memory.json

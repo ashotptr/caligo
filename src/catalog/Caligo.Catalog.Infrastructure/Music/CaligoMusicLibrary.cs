@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Caligo.Catalog.Application.Music;
+using Caligo.Catalog.Domain.Music;
 using Caligo.Catalog.Infrastructure.Engine;
 
 namespace Caligo.Catalog.Infrastructure.Music
@@ -86,6 +87,7 @@ namespace Caligo.Catalog.Infrastructure.Music
                     }
 
                     var tracks = new List<LibraryTrack>();
+                    var albumLicence = Licence(album, null);
 
                     foreach (var entry in listed.EnumerateArray())
                     {
@@ -103,7 +105,8 @@ namespace Caligo.Catalog.Infrastructure.Music
                             Text(entry, "title") ?? Path.GetFileNameWithoutExtension(file),
                             artist,
                             $"mixtape/{name}/{file}",
-                            problems);
+                            problems,
+                            Licence(entry, albumLicence));
 
                         if (track is not null)
                         {
@@ -206,8 +209,33 @@ namespace Caligo.Catalog.Infrastructure.Music
             file == Path.GetFileName(file) &&
             file.IndexOfAny(Separators) < 0;
 
+        private static TrackLicence? Licence(JsonElement element, TrackLicence? fallback)
+        {
+            JsonElement? Part(string name) =>
+                element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Object
+                    ? value
+                    : null;
+
+            var licence = Part("licence");
+            var source = Part("source");
+            var name = MusicLicence.Fit(licence is { } named ? Text(named, "name") : null, MusicLicence.MaxNameLength) ?? fallback?.Name;
+
+            if (name is null)
+            {
+                return null;
+            }
+
+            return new TrackLicence(
+                name,
+                licence is { } linked ? MusicLicence.Link(Text(linked, "url")) : fallback?.Url,
+                MusicLicence.Fit(Text(element, "attribution"), MusicLicence.MaxTextLength) ?? fallback?.Attribution,
+                source is { } from ? MusicLicence.Fit(Text(from, "name"), MusicLicence.MaxNameLength) : fallback?.SourceName,
+                source is { } page ? MusicLicence.Link(Text(page, "url")) : fallback?.SourceUrl);
+        }
+
         private static LibraryTrack? Track(
-            string folder, string file, string uri, string title, string artist, string label, List<string> problems)
+            string folder, string file, string uri, string title, string artist, string label, List<string> problems,
+            TrackLicence? licence = null)
         {
             if (!IsPlainFileName(file))
             {
@@ -238,7 +266,8 @@ namespace Caligo.Catalog.Infrastructure.Music
                     DateOnly.FromDateTime(File.GetLastWriteTimeUtc(path)),
                     facts.TrackNumber,
                     facts.Label,
-                    facts.Genres);
+                    facts.Genres,
+                    licence);
             }
             catch (IOException ex)
             {

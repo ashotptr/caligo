@@ -16,6 +16,8 @@ namespace Caligo.Catalog.Infrastructure
 
         public string? CaligoDataRoot { get; set; }
 
+        public string? CaligoRemovedRoot { get; set; }
+
         public bool SyncMusic { get; set; } = true;
 
         public string MusicUrlPrefix { get; set; } = "/music/";

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Caligo.Catalog.Application.Abstractions;
 using Caligo.Catalog.Application.Contents;
+using Caligo.Catalog.Domain.Music;
 using Caligo.Catalog.Infrastructure.Persistence;
 
 namespace Caligo.Catalog.Infrastructure.Engine
@@ -24,11 +25,61 @@ namespace Caligo.Catalog.Infrastructure.Engine
 
         public async Task<HiddenMusic> HiddenForAsync(string? user, CancellationToken cancellationToken = default)
         {
-            if (!_engine.IsConfigured)
+            var sets = await RemovedAsync(cancellationToken);
+
+            if (_engine.IsConfigured)
             {
-                return HiddenMusic.None;
+                await AddPrivateAsync(user, sets, cancellationToken);
             }
 
+            return await BuildAsync(sets, cancellationToken);
+        }
+
+        public async Task<HiddenMusic> RemovedOnlyAsync(CancellationToken cancellationToken = default) =>
+            await BuildAsync(await RemovedAsync(cancellationToken), cancellationToken);
+
+        private async Task<Sets> RemovedAsync(CancellationToken cancellationToken)
+        {
+            var sets = new Sets();
+
+            var active = _db.MusicRemovals.AsNoTracking().Where(r => r.Status != MusicRemoval.Restored);
+
+            var releases = await active.Select(r => new { r.AlbumId, r.SingleId }).ToListAsync(cancellationToken);
+
+            if (releases.Count == 0)
+            {
+                return sets;
+            }
+
+            var items = await (
+                from item in _db.MusicRemovalItems.AsNoTracking()
+                join removal in active on item.RemovalId equals removal.RemovalId
+                select new { item.SongId, item.ContentId }).ToListAsync(cancellationToken);
+
+            foreach (var release in releases)
+            {
+                if (release.AlbumId is { } albumId)
+                {
+                    sets.Albums.Add(albumId);
+                }
+
+                if (release.SingleId is { } singleId)
+                {
+                    sets.Singles.Add(singleId);
+                }
+            }
+
+            foreach (var item in items)
+            {
+                sets.Songs.Add(item.SongId);
+                sets.Contents.Add(item.ContentId);
+            }
+
+            return sets;
+        }
+
+        private async Task AddPrivateAsync(string? user, Sets sets, CancellationToken cancellationToken)
+        {
             var prefix = _prefix;
 
             var songs = await _db.Songs.AsNoTracking()
@@ -48,22 +99,33 @@ namespace Caligo.Catalog.Infrastructure.Engine
 
             if (songs.Count == 0 && albums.Count == 0 && singles.Count == 0)
             {
-                return HiddenMusic.None;
+                return;
             }
 
             var visible = await _cache.VisibleAsync(user, _engine, cancellationToken);
 
             bool Hidden(string? uri) => MixtapePaths.Folder(uri, prefix) is { } folder && !visible.Contains(folder);
 
-            var hiddenSongs = songs.Where(s => Hidden(s.AudioUri)).ToList();
-            var hiddenSongIds = hiddenSongs.Select(s => s.SongId).ToHashSet();
-
-            var hiddenAlbums = albums.Where(a => Hidden(a.CoverUri)).Select(a => a.AlbumId).ToHashSet();
-            var hiddenSingles = singles.Where(s => Hidden(s.CoverUri)).Select(s => s.SingleId).ToHashSet();
-
-            if (hiddenSongIds.Count > 0)
+            foreach (var song in songs.Where(s => Hidden(s.AudioUri)))
             {
-                var hiddenList = hiddenSongIds.ToList();
+                sets.Songs.Add(song.SongId);
+                sets.Contents.Add(song.ContentId);
+            }
+
+            sets.Albums.UnionWith(albums.Where(a => Hidden(a.CoverUri)).Select(a => a.AlbumId));
+            sets.Singles.UnionWith(singles.Where(s => Hidden(s.CoverUri)).Select(s => s.SingleId));
+        }
+
+        private async Task<HiddenMusic> BuildAsync(Sets sets, CancellationToken cancellationToken)
+        {
+            if (sets.IsEmpty)
+            {
+                return HiddenMusic.None;
+            }
+
+            if (sets.Songs.Count > 0)
+            {
+                var hiddenList = sets.Songs.ToList();
 
                 var albumLinks = await _db.AlbumSongs.AsNoTracking()
                     .Where(link => _db.AlbumSongs.Any(other => other.AlbumId == link.AlbumId && hiddenList.Contains(other.SongId)))
@@ -72,9 +134,9 @@ namespace Caligo.Catalog.Infrastructure.Engine
 
                 foreach (var album in albumLinks.GroupBy(link => link.AlbumId))
                 {
-                    if (album.All(link => hiddenSongIds.Contains(link.SongId)))
+                    if (album.All(link => sets.Songs.Contains(link.SongId)))
                     {
-                        hiddenAlbums.Add(album.Key);
+                        sets.Albums.Add(album.Key);
                     }
                 }
 
@@ -85,18 +147,75 @@ namespace Caligo.Catalog.Infrastructure.Engine
 
                 foreach (var single in singleLinks.GroupBy(link => link.SingleId))
                 {
-                    if (single.All(link => hiddenSongIds.Contains(link.SongId)))
+                    if (single.All(link => sets.Songs.Contains(link.SongId)))
                     {
-                        hiddenSingles.Add(single.Key);
+                        sets.Singles.Add(single.Key);
                     }
                 }
             }
 
             return new HiddenMusic(
-                hiddenSongs.Select(s => s.ContentId).Distinct().ToArray(),
-                hiddenSongIds.ToArray(),
-                hiddenAlbums.ToArray(),
-                hiddenSingles.ToArray());
+                sets.Contents.ToArray(),
+                sets.Songs.ToArray(),
+                sets.Albums.ToArray(),
+                sets.Singles.ToArray())
+            {
+                ArtistIds = await HiddenArtistsAsync(sets.Songs, sets.Albums, sets.Singles, cancellationToken)
+            };
+        }
+
+        private async Task<IReadOnlyList<int>> HiddenArtistsAsync(
+            HashSet<int> songs, HashSet<int> albums, HashSet<int> singles, CancellationToken cancellationToken)
+        {
+            var songList = songs.ToList();
+            var albumList = albums.ToList();
+            var singleList = singles.ToList();
+
+            var candidates = await _db.SongArtists.Where(link => songList.Contains(link.SongId)).Select(link => link.ArtistId)
+                .Union(_db.AlbumArtists.Where(link => albumList.Contains(link.AlbumId)).Select(link => link.ArtistId))
+                .Union(_db.SingleArtists.Where(link => singleList.Contains(link.SingleId)).Select(link => link.ArtistId))
+                .ToListAsync(cancellationToken);
+
+            if (candidates.Count == 0)
+            {
+                return Array.Empty<int>();
+            }
+
+            var songLinks = await _db.SongArtists.AsNoTracking()
+                .Where(link => candidates.Contains(link.ArtistId))
+                .Select(link => new { link.ArtistId, link.SongId })
+                .ToListAsync(cancellationToken);
+
+            var albumLinks = await _db.AlbumArtists.AsNoTracking()
+                .Where(link => candidates.Contains(link.ArtistId))
+                .Select(link => new { link.ArtistId, link.AlbumId })
+                .ToListAsync(cancellationToken);
+
+            var singleLinks = await _db.SingleArtists.AsNoTracking()
+                .Where(link => candidates.Contains(link.ArtistId))
+                .Select(link => new { link.ArtistId, link.SingleId })
+                .ToListAsync(cancellationToken);
+
+            return HiddenMusic.ArtistsWithNothingVisible(
+                songLinks.Select(link => (link.ArtistId, link.SongId)).ToList(),
+                albumLinks.Select(link => (link.ArtistId, link.AlbumId)).ToList(),
+                singleLinks.Select(link => (link.ArtistId, link.SingleId)).ToList(),
+                songs,
+                albums,
+                singles);
+        }
+
+        private sealed class Sets
+        {
+            public HashSet<int> Contents { get; } = new();
+
+            public HashSet<int> Songs { get; } = new();
+
+            public HashSet<int> Albums { get; } = new();
+
+            public HashSet<int> Singles { get; } = new();
+
+            public bool IsEmpty => Contents.Count == 0 && Songs.Count == 0 && Albums.Count == 0 && Singles.Count == 0;
         }
     }
 }

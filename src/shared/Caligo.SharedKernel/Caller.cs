@@ -1,6 +1,6 @@
 namespace Caligo.SharedKernel;
 
-public readonly record struct Caller(string? UserId, bool IsAdministrator)
+public readonly record struct Caller(string? UserId, bool IsAdministrator, bool IsWriter = false)
 {
     public static readonly Caller Anonymous = new(null, false);
 

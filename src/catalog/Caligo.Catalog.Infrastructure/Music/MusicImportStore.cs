@@ -21,11 +21,16 @@ namespace Caligo.Catalog.Infrastructure.Music
         {
             var counts = new Counts();
 
+            var present = library.Releases
+                .SelectMany(release => release.Tracks.Select(track => track.AudioUri))
+                .Concat(library.Releases.Select(release => release.CoverUri).OfType<string>())
+                .ToHashSet(StringComparer.Ordinal);
+
             foreach (var release in library.Releases)
             {
                 await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
 
-                await ImportReleaseAsync(release, counts, cancellationToken);
+                await ImportReleaseAsync(release, present, counts, cancellationToken);
 
                 await transaction.CommitAsync(cancellationToken);
 
@@ -43,7 +48,8 @@ namespace Caligo.Catalog.Infrastructure.Music
                 library.Problems);
         }
 
-        private async Task ImportReleaseAsync(LibraryRelease release, Counts counts, CancellationToken cancellationToken)
+        private async Task ImportReleaseAsync(
+            LibraryRelease release, IReadOnlySet<string> present, Counts counts, CancellationToken cancellationToken)
         {
             var artist = await ArtistAsync(release.Artist, counts, cancellationToken);
 
@@ -55,11 +61,11 @@ namespace Caligo.Catalog.Infrastructure.Music
 
             if (release.IsSingle)
             {
-                single = await SingleAsync(release, artist, releaseDate, counts, cancellationToken);
+                single = await SingleAsync(release, artist, releaseDate, present, counts, cancellationToken);
             }
             else
             {
-                album = await AlbumAsync(release, artist, releaseDate, counts, cancellationToken);
+                album = await AlbumAsync(release, artist, releaseDate, present, counts, cancellationToken);
             }
 
             for (var index = 0; index < release.Tracks.Count; index++)
@@ -69,11 +75,28 @@ namespace Caligo.Catalog.Infrastructure.Music
 
                 var existing = await ExistingSongAsync(track.AudioUri, title, artist.ArtistId, cancellationToken);
 
-                if (existing is not null)
+                if (existing is { } found)
                 {
                     counts.Existing++;
 
-                    await LinkAsync(existing.Value, album, single, numbers[index], cancellationToken);
+                    if (Gone(found.AudioUri, track.AudioUri, present))
+                    {
+                        await _db.Songs
+                            .Where(s => s.SongId == found.SongId)
+                            .ExecuteUpdateAsync(set => set.SetProperty(s => s.AudioUri, track.AudioUri), cancellationToken);
+                    }
+
+                    await LinkAsync(found.SongId, album, single, numbers[index], cancellationToken);
+
+                    if (track.Licence is { } licence)
+                    {
+                        var contentId = await _db.Songs.AsNoTracking()
+                            .Where(s => s.SongId == found.SongId)
+                            .Select(s => s.ContentId)
+                            .FirstAsync(cancellationToken);
+
+                        await SaveLicenceAsync(contentId, licence, cancellationToken);
+                    }
 
                     continue;
                 }
@@ -111,6 +134,11 @@ namespace Caligo.Catalog.Infrastructure.Music
 
                 await _db.SaveChangesAsync(cancellationToken);
                 await LinkAsync(song.SongId, album, single, numbers[index], cancellationToken);
+
+                if (track.Licence is { } trackLicence)
+                {
+                    await SaveLicenceAsync(content.ContentId, trackLicence, cancellationToken);
+                }
 
                 counts.Songs++;
             }
@@ -151,8 +179,42 @@ namespace Caligo.Catalog.Infrastructure.Music
             return artist;
         }
 
+        private async Task SaveLicenceAsync(int contentId, TrackLicence licence, CancellationToken cancellationToken)
+        {
+            var row = await _db.MusicLicences.FirstOrDefaultAsync(l => l.ContentId == contentId, cancellationToken);
+
+            if (row is null)
+            {
+                row = new MusicLicence { ContentId = contentId };
+                _db.MusicLicences.Add(row);
+            }
+            else if (row.LicenceName == licence.Name && row.LicenceUrl == licence.Url && row.Attribution == licence.Attribution &&
+                     row.SourceName == licence.SourceName && row.SourceUrl == licence.SourceUrl)
+            {
+                return;
+            }
+
+            row.LicenceName = licence.Name;
+            row.LicenceUrl = licence.Url;
+            row.Attribution = licence.Attribution;
+            row.SourceName = licence.SourceName;
+            row.SourceUrl = licence.SourceUrl;
+            row.UpdatedAt = DateTime.SpecifyKind(DateTime.UtcNow, DateTimeKind.Unspecified);
+
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+
+        private static bool Gone(string? current, string? replacement, IReadOnlySet<string> present) =>
+            replacement is not null && current != replacement &&
+            (current is null || (current.StartsWith('/') && !present.Contains(current)));
+
         private async Task<Album> AlbumAsync(
-            LibraryRelease release, Artist artist, DateOnly? releaseDate, Counts counts, CancellationToken cancellationToken)
+            LibraryRelease release,
+            Artist artist,
+            DateOnly? releaseDate,
+            IReadOnlySet<string> present,
+            Counts counts,
+            CancellationToken cancellationToken)
         {
             var title = Fit(release.Title, Album.MaxTitleLength);
             var pattern = ContentRows.EscapeLike(title);
@@ -166,7 +228,7 @@ namespace Caligo.Catalog.Infrastructure.Music
 
             if (album is not null)
             {
-                if (album.CoverUri is null && release.CoverUri is not null)
+                if (Gone(album.CoverUri, release.CoverUri, present))
                 {
                     album.CoverUri = release.CoverUri;
 
@@ -192,7 +254,12 @@ namespace Caligo.Catalog.Infrastructure.Music
         }
 
         private async Task<SingleRelease> SingleAsync(
-            LibraryRelease release, Artist artist, DateOnly? releaseDate, Counts counts, CancellationToken cancellationToken)
+            LibraryRelease release,
+            Artist artist,
+            DateOnly? releaseDate,
+            IReadOnlySet<string> present,
+            Counts counts,
+            CancellationToken cancellationToken)
         {
             var title = Fit(release.Title, SingleRelease.MaxTitleLength);
             var pattern = ContentRows.EscapeLike(title);
@@ -206,6 +273,13 @@ namespace Caligo.Catalog.Infrastructure.Music
 
             if (single is not null)
             {
+                if (Gone(single.CoverUri, release.CoverUri, present))
+                {
+                    single.CoverUri = release.CoverUri;
+
+                    await _db.SaveChangesAsync(cancellationToken);
+                }
+
                 return single;
             }
 
@@ -224,7 +298,7 @@ namespace Caligo.Catalog.Infrastructure.Music
             return single;
         }
 
-        private async Task<int?> ExistingSongAsync(
+        private async Task<(int SongId, string? AudioUri)?> ExistingSongAsync(
             string audioUri, string title, int artistId, CancellationToken cancellationToken)
         {
             var byFile = await _db.Songs.AsNoTracking()
@@ -235,18 +309,20 @@ namespace Caligo.Catalog.Infrastructure.Music
 
             if (byFile is not null)
             {
-                return byFile;
+                return (byFile.Value, audioUri);
             }
 
             var pattern = ContentRows.EscapeLike(title);
 
-            return await (
+            var byTitle = await (
                 from s in _db.Songs.AsNoTracking()
                 join c in _db.Contents on s.ContentId equals c.ContentId
                 join link in _db.SongArtists on s.SongId equals link.SongId
                 where link.ArtistId == artistId && EF.Functions.ILike(c.Title, pattern, "\\")
                 orderby s.SongId
-                select (int?)s.SongId).FirstOrDefaultAsync(cancellationToken);
+                select new { s.SongId, s.AudioUri }).FirstOrDefaultAsync(cancellationToken);
+
+            return byTitle is null ? null : (byTitle.SongId, byTitle.AudioUri);
         }
 
         private async Task LinkAsync(int songId, Album? album, SingleRelease? single, int trackNumber, CancellationToken cancellationToken)

@@ -18,6 +18,7 @@ import YourActivity from '../components/YourActivity';
 import { useAuth, useCollections } from '../store/hooks';
 import { usePlayer } from '../contexts/PlayerContext';
 import { downloadTrack } from '../downloads';
+import Attribution from '../components/Attribution';
 import { mixtapeFolder } from '../ml';
 import { TITLES, actorPath, albumPath, artistPath, seriesPath, singlePath, titlePath } from '../thesaurarium';
 
@@ -168,6 +169,13 @@ const ContentDetailPage = () => {
                 </span>
               ))}
             </dd>
+          </>
+        )}
+
+        {song?.licence && (
+          <>
+            <dt>Licence</dt>
+            <dd><Attribution licence={song.licence} /></dd>
           </>
         )}
 

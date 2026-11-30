@@ -148,6 +148,10 @@ builder.Services.AddHttpClient<MachineLearningClient>((provider, http) =>
 builder.Services.AddSingleton<MusicSyncService>();
 builder.Services.AddSingleton<IMusicSync>(provider => provider.GetRequiredService<MusicSyncService>());
 builder.Services.AddHostedService(provider => provider.GetRequiredService<MusicSyncService>());
+builder.Services.AddScoped<IMusicRequesters, IdentityMusicRequesters>();
+builder.Services.AddHttpClient<ISpotifyCatalog, Caligo.Catalog.Infrastructure.Music.SpotifyCatalog>(http => http.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddHttpClient<IJamendoCatalog, Caligo.Catalog.Infrastructure.Music.JamendoCatalog>(http => http.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddHostedService<MusicWorkerService>();
 builder.Services.AddHostedService<SubscriptionRenewalService>();
 builder.Services.AddScoped<CaligoAccountImport>();
 builder.Services.AddScoped<DemoActivity>();
@@ -199,6 +203,8 @@ builder.Services.AddAuthentication(options =>
 
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IRefreshSessionService, RefreshSessionService>();
+builder.Services.AddScoped<UserRoles>();
+builder.Services.AddMusicPolicies();
 
 builder.Services.AddControllers();
 
@@ -330,6 +336,18 @@ if (DemoActivity.Requested(args))
     using var demoScope = app.Services.CreateScope();
 
     Console.WriteLine(await demoScope.ServiceProvider.GetRequiredService<DemoActivity>().RunAsync(args));
+
+    return;
+}
+
+if (MusicCommands.Requested(args))
+{
+    using var musicScope = app.Services.CreateScope();
+
+    var (succeeded, message) = await MusicCommands.RunAsync(musicScope.ServiceProvider, args);
+
+    Console.WriteLine(message);
+    Environment.ExitCode = succeeded ? 0 : 1;
 
     return;
 }

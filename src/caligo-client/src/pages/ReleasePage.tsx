@@ -1,19 +1,28 @@
+import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useGetReleaseQuery } from '../api/catalogApi';
 import { useGetAlbumAnalysisQuery } from '../api/mlApi';
+import { apiError } from '../api/errors';
+import { useGetPendingQuery, usePublishMusicMutation } from '../api/musicApi';
 import { catalogError, formatDay, formatDuration, statusOf } from '../catalog';
 import BackLink from '../components/BackLink';
 import DetailHeader from '../components/DetailHeader';
+import RemoveReleaseDialog from '../components/RemoveReleaseDialog';
 import RotationButton from '../components/RotationButton';
 import TrackList from '../components/TrackList';
 import { mixtapeFolder } from '../ml';
-import { useAuth } from '../store/hooks';
+import { useAuth, useToast } from '../store/hooks';
 import { THESAURARIUM, artistPath } from '../thesaurarium';
 
 const ReleasePage = ({ kind }: { kind: 'album' | 'single' }) => {
   const { id = '' } = useParams<{ id: string }>();
   const { hasRole } = useAuth();
+  const toast = useToast();
+  const [removing, setRemoving] = useState(false);
+  const isAdmin = hasRole('Admin');
+  const { currentData: pending } = useGetPendingQuery(undefined, { skip: !isAdmin });
+  const [publish, { isLoading: publishing }] = usePublishMusicMutation();
 
   const { currentData: release, error: loadError } = useGetReleaseQuery({ kind, id });
   const folder = mixtapeFolder(release?.coverUri) ?? mixtapeFolder(release?.tracks.find(track => track.audioUri)?.audioUri);
@@ -37,6 +46,20 @@ const ReleasePage = ({ kind }: { kind: 'album' | 'single' }) => {
 
   const minutes = release.tracks.reduce((total, track) => total + track.duration, 0);
   const releaseId = Number(id);
+  const waiting = pending?.find(item => (kind === 'album' ? item.albumId : item.singleId) === releaseId);
+
+  const approve = async () => {
+    if (!waiting) {
+      return;
+    }
+
+    try {
+      await publish(waiting.folder).unwrap();
+      toast(`${release.title} is published.`);
+    } catch (failure) {
+      toast(apiError(failure, 'Could not publish it.'));
+    }
+  };
   const sounds = Object.fromEntries((sound?.songs ?? []).map(song => [song.uri, song]));
   const accent = sound?.accent ? ({ '--album-accent': sound.accent } as CSSProperties) : undefined;
 
@@ -61,9 +84,26 @@ const ReleasePage = ({ kind }: { kind: 'album' | 'single' }) => {
 
       {release.description && <p className="content-description">{release.description}</p>}
 
-      {hasRole('Admin') && (
-        <RotationButton albumId={kind === 'album' ? releaseId : undefined} singleId={kind === 'single' ? releaseId : undefined} />
+      {waiting && (
+        <div className="unpublished-note">
+          <p>Not published yet. Only admins and {waiting.owners.join(', ')} can see it.</p>
+          <div className="album-actions">
+            <button type="button" disabled={publishing} onClick={approve}>{publishing ? 'Publishing...' : 'Publish'}</button>
+            <button type="button" className="btn-secondary" onClick={() => setRemoving(true)}>Remove</button>
+          </div>
+        </div>
       )}
+
+      {hasRole('Admin') && (
+        <>
+          <RotationButton albumId={kind === 'album' ? releaseId : undefined} singleId={kind === 'single' ? releaseId : undefined} />
+          <div className="album-actions">
+            <button type="button" className="link-button danger" onClick={() => setRemoving(true)}>Remove this {kind}</button>
+          </div>
+        </>
+      )}
+
+      {removing && <RemoveReleaseDialog kind={kind} id={releaseId} onClose={() => setRemoving(false)} />}
 
       <section className="catalog-section">
         <TrackList

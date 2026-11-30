@@ -153,6 +153,15 @@ namespace Caligo.Catalog.Infrastructure.Engine
                 }),
                 cancellationToken);
 
+        public IAsyncEnumerable<string> MusicAdminAsync(MusicAdminRequest request, CancellationToken cancellationToken = default) =>
+            LinesAsync(
+                "cgi_bin/music_admin",
+                Json(new { action = request.Action, folder = request.Folder, id = request.Id }),
+                cancellationToken);
+
+        public IAsyncEnumerable<string> LicensedFetchAsync(string request, CancellationToken cancellationToken = default) =>
+            LinesAsync("cgi_bin/licensed_fetch", new StringContent(request, Encoding.UTF8, "application/json"), cancellationToken);
+
         public async Task<IReadOnlyDictionary<string, IReadOnlyList<CaligoTrack>>> GetPlaylistsAsync(
             string user, CancellationToken cancellationToken = default)
         {

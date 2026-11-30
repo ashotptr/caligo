@@ -15,7 +15,7 @@ from sqlalchemy import func, insert, select, text, update
 from caligo_ml.datasets import GENRES
 from caligo_ml.features.audio import columns
 from caligo_ml.service import jobs, scoring, telemetry
-from caligo_ml.service.library import song_key, song_uri
+from caligo_ml.service.library import private_folder, private_path, song_key, song_uri
 from caligo_ml.service.state import State
 from caligo_ml.service.store import albums, comments, drift, job_runs, predictions, problems, songs
 
@@ -189,9 +189,13 @@ def song_view(row):
 @app.get("/songs")
 def song(request: Request, uri: str = Query(min_length=1, max_length=600)):
     state = ml(request)
+    root = state.settings.music_root
     with state.engine.connect() as connection:
         row = song_row(connection, uri)
-    return {**song_view(row), "similar": state.library.similar.get(row["path"], [])}
+    if private_path(root, row["path"]):
+        raise HTTPException(404, "No analysis for this song.")
+    similar = [pick for pick in state.library.similar.get(row["path"], []) if not private_path(root, pick["path"])]
+    return {**song_view(row), "similar": similar}
 
 
 @app.post("/songs/label")
@@ -205,6 +209,8 @@ def label_song(body: GenreLabel, request: Request):
 
 @app.get("/albums")
 def album(request: Request, folder: str = Query(min_length=1, max_length=255)):
+    if private_folder(ml(request).settings.music_root, folder):
+        raise HTTPException(404, "Nothing is known about this album.")
     with ml(request).engine.connect() as connection:
         palette = connection.execute(select(albums).where(albums.c.folder == folder)).mappings().first()
         tracks = connection.execute(

@@ -19,13 +19,55 @@ public class ServiceTests
     private readonly Mock<IActivityStore> _activity = new();
     private readonly Mock<IBlogAccounts> _blog = new();
     private readonly Mock<ICastStore> _cast = new();
+    private readonly Mock<ICatalogViewer> _viewer = new();
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 10, 13, 12, 0, 0, TimeSpan.Zero));
+
+    public ServiceTests()
+    {
+        _viewer.Setup(v => v.HiddenAsync(It.IsAny<CancellationToken>())).ReturnsAsync(HiddenMusic.None);
+    }
 
     private CatalogService Catalog() => new(_catalog.Object);
 
     private StreamingAccountService Accounts() => new(_accounts.Object, _blog.Object, _time);
 
-    private ActivityService Activity() => new(_catalog.Object, _accounts.Object, _activity.Object, _time);
+    private ActivityService Activity() => new(_catalog.Object, _accounts.Object, _activity.Object, _viewer.Object, _time);
+
+    [Fact]
+    public async Task HistoryAndPicks_LeaveOutMusicTheListenerCanNoLongerSee()
+    {
+        _accounts.Setup(a => a.FindUserIdAsync(Reader.UserId!, It.IsAny<CancellationToken>())).ReturnsAsync(7);
+        _viewer.Setup(v => v.HiddenAsync(It.IsAny<CancellationToken>()))
+               .ReturnsAsync(new HiddenMusic(new[] { 2 }, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>()));
+        _activity.Setup(a => a.GetHistoryAsync(7, ActivityService.HistoryLimit, It.IsAny<CancellationToken>()))
+                 .ReturnsAsync(new[]
+                 {
+                     new WatchDto(1, 1, "Public", "song", null, DateTime.UnixEpoch),
+                     new WatchDto(2, 2, "Private", "song", null, DateTime.UnixEpoch)
+                 });
+        _activity.Setup(a => a.GetRecommendationsAsync(7, It.IsAny<CancellationToken>()))
+                 .ReturnsAsync(new[] { new RecommendationDto(2, "Private", "song", "Jaccard index", null) });
+
+        var history = await Activity().GetHistoryAsync(Reader);
+        var picks = await Activity().GetRecommendationsAsync(Reader);
+
+        Assert.Equal(new[] { 1 }, history.Value!.Select(watch => watch.ContentId));
+        Assert.Empty(picks.Value!);
+    }
+
+    [Fact]
+    public void AnArtist_IsHiddenOnlyWhenNothingOfTheirsIsVisible()
+    {
+        var hidden = HiddenMusic.ArtistsWithNothingVisible(
+            new[] { (1, 10), (2, 10), (2, 20) },
+            new[] { (3, 5) },
+            Array.Empty<(int, int)>(),
+            new HashSet<int> { 10 },
+            new HashSet<int> { 5 },
+            new HashSet<int>());
+
+        Assert.Equal(new[] { 1, 3 }, hidden);
+    }
 
     [Fact]
     public async Task AnUnknownKind_IsRejectedBeforeTheDatabaseIsAsked()

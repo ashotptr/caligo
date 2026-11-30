@@ -16,6 +16,10 @@ public interface ICaligoEngine
 
     IAsyncEnumerable<string> AddToRotationAsync(RotationRequest request, CancellationToken cancellationToken = default);
 
+    IAsyncEnumerable<string> MusicAdminAsync(MusicAdminRequest request, CancellationToken cancellationToken = default);
+
+    IAsyncEnumerable<string> LicensedFetchAsync(string request, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyDictionary<string, IReadOnlyList<CaligoTrack>>> GetPlaylistsAsync(
         string user, CancellationToken cancellationToken = default);
 }

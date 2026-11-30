@@ -1,0 +1,334 @@
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { apiError } from '../api/errors';
+import {
+  archivedCoverUrl,
+  fileSize,
+  isWaiting,
+  useCancelMusicRequestMutation,
+  useGetMusicRequestsQuery,
+  useGetPendingQuery,
+  useGetRemovalsQuery,
+  usePublishMusicMutation,
+  useRejectMusicMutation,
+  useRestoreRemovalMutation,
+  useRetryRemovalMutation
+} from '../api/musicApi';
+import type { PendingMusic, Removal } from '../api/musicApi';
+import { formatDay } from '../catalog';
+import AddListTab from '../components/curation/AddListTab';
+import ArtistsTab from '../components/curation/ArtistsTab';
+import FreeMusicTab from '../components/curation/FreeMusicTab';
+import ScheduleTab from '../components/curation/ScheduleTab';
+import { useAuth, useToast } from '../store/hooks';
+import { THESAURARIUM } from '../thesaurarium';
+
+const REMOVAL_STATUS: Record<Removal['status'], string> = {
+  removing: 'Removing',
+  removed: 'Removed',
+  failed: 'Files not deleted',
+  restoring: 'Restoring',
+  restored: 'Restored'
+};
+
+const ArchivedCover = ({ removal }: { removal: Removal }) => {
+  const [url, setUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!removal.hasCover) {
+      return;
+    }
+
+    let current: string | null = null;
+    let cancelled = false;
+
+    archivedCoverUrl(removal.removalId)
+      .then(created => {
+        if (cancelled) {
+          URL.revokeObjectURL(created);
+        } else {
+          current = created;
+          setUrl(created);
+        }
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+
+      if (current) {
+        URL.revokeObjectURL(current);
+      }
+    };
+  }, [removal.removalId, removal.hasCover]);
+
+  return url ? <img className="removal-cover" src={url} alt="" /> : <div className="removal-cover" />;
+};
+
+const RequestsList = () => {
+  const toast = useToast();
+  const { hasRole } = useAuth();
+  const { currentData: requests, error } = useGetMusicRequestsQuery();
+  const waiting = requests?.some(request => isWaiting(request)) ?? false;
+  const [cancel] = useCancelMusicRequestMutation();
+
+  useGetMusicRequestsQuery(undefined, { skip: !waiting, pollingInterval: 5000 });
+
+  if (error) {
+    return <p className="form-error">{apiError(error, 'Could not load the requests.')}</p>;
+  }
+
+  if (!requests) {
+    return <p className="status-line">Loading...</p>;
+  }
+
+  if (requests.length === 0) {
+    return <p className="status-line">Nothing has been asked for yet. Use the box in the sidebar.</p>;
+  }
+
+  return (
+    <div className="data-table-wrap">
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>Asked for</th>
+            {hasRole('Admin') && <th>By</th>}
+            <th>When</th>
+            <th>Status</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {requests.map(request => (
+            <tr key={request.requestId}>
+              <td>{request.title ?? request.query}</td>
+              {hasRole('Admin') && <td>{request.ownerName}</td>}
+              <td>{formatDay(request.createdAt)}</td>
+              <td>
+                {request.statusText}
+                {request.message && request.status !== 'awaiting_approval' && request.status !== 'duplicate' && (
+                  <span className="hint"> {request.message}</span>
+                )}
+              </td>
+              <td>
+                {request.status === 'queued' && (
+                  <button type="button" className="link-button" onClick={() => cancel(request.requestId).unwrap().catch(failure => toast(apiError(failure, 'Could not cancel it.')))}>
+                    Cancel
+                  </button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
+const PendingItem = ({ item }: { item: PendingMusic }) => {
+  const toast = useToast();
+  const [publish, { isLoading: publishing }] = usePublishMusicMutation();
+  const [reject, { isLoading: rejecting }] = useRejectMusicMutation();
+  const [rejectingOpen, setRejectingOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const release = item.albumId ? { kind: 'album' as const, id: item.albumId } : item.singleId ? { kind: 'single' as const, id: item.singleId } : null;
+
+  const approve = async () => {
+    try {
+      await publish(item.folder).unwrap();
+      toast(`${item.title} is published.`);
+    } catch (failure) {
+      toast(apiError(failure, 'Could not publish it.'));
+    }
+  };
+
+  const decline = async () => {
+    if (!release) {
+      return;
+    }
+
+    try {
+      await reject({ ...release, reason: reason.trim() }).unwrap();
+      toast(`${item.title} was not accepted and its files were deleted.`);
+    } catch (failure) {
+      toast(apiError(failure, 'Could not reject it.'));
+    }
+  };
+
+  return (
+    <li>
+      {item.coverUri ? <img className="removal-cover" src={item.coverUri} alt="" /> : <div className="removal-cover" />}
+      <div className="removal-body">
+        <p className="removal-title">
+          {release ? <Link to={`${THESAURARIUM}/${release.kind}s/${release.id}`}>{item.title}</Link> : item.title}
+          {` · ${item.artist}`}
+        </p>
+        <p className="post-meta">
+          {item.tracks} song{item.tracks === 1 ? '' : 's'} · asked for by {item.owners.join(', ')}
+          {item.requestedAt ? ` · ${formatDay(item.requestedAt)}` : ''}
+        </p>
+        <div className="album-actions">
+          <button type="button" disabled={publishing || rejecting} onClick={approve}>Publish</button>
+          <button type="button" className="btn-secondary" disabled={!release || publishing || rejecting} onClick={() => setRejectingOpen(open => !open)}>
+            Reject
+          </button>
+          {!release && <span className="hint">It appears here once it is imported, within a minute.</span>}
+        </div>
+        {rejectingOpen && release && (
+          <div className="removal-reason">
+            <textarea value={reason} onChange={event => setReason(event.target.value)} rows={2} maxLength={400} placeholder="Why it isn't accepted" />
+            <div className="album-actions">
+              <button type="button" disabled={rejecting || !reason.trim()} onClick={decline}>
+                {rejecting ? 'Deleting...' : 'Reject and delete its files'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </li>
+  );
+};
+
+const PendingList = () => {
+  const { currentData: pending, error } = useGetPendingQuery();
+
+  if (error) {
+    return <p className="form-error">{apiError(error, 'Could not load what is waiting.')}</p>;
+  }
+
+  if (!pending) {
+    return <p className="status-line">Loading...</p>;
+  }
+
+  if (pending.length === 0) {
+    return <p className="status-line">Nothing is waiting to be published.</p>;
+  }
+
+  return (
+    <ul className="removal-list">
+      {pending.map(item => <PendingItem key={item.folder} item={item} />)}
+    </ul>
+  );
+};
+
+const RemovedList = () => {
+  const toast = useToast();
+  const { currentData: removals, error } = useGetRemovalsQuery();
+  const [retry, { isLoading: retrying }] = useRetryRemovalMutation();
+  const [restore, { isLoading: restoring }] = useRestoreRemovalMutation();
+
+  const tryAgain = async (removal: Removal) => {
+    try {
+      const result = await retry(removal.removalId).unwrap();
+
+      toast(result.status === 'removed' ? `${removal.title} was removed.` : 'The files still could not be deleted.');
+    } catch (failure) {
+      toast(apiError(failure, 'Could not try again.'));
+    }
+  };
+
+  const bringBack = async (removal: Removal) => {
+    try {
+      await restore(removal.removalId).unwrap();
+      toast(`${removal.title} is being downloaded again. It comes back by itself when it's done.`);
+    } catch (failure) {
+      toast(apiError(failure, 'Could not restore it.'));
+    }
+  };
+
+  if (error) {
+    return <p className="form-error">{apiError(error, 'Could not load the removed music.')}</p>;
+  }
+
+  if (!removals) {
+    return <p className="status-line">Loading...</p>;
+  }
+
+  if (removals.length === 0) {
+    return <p className="status-line">Nothing has been removed.</p>;
+  }
+
+  return (
+    <ul className="removal-list">
+      {removals.map(removal => (
+        <li key={removal.removalId}>
+          <ArchivedCover removal={removal} />
+          <div className="removal-body">
+            <p className="removal-title">
+              {removal.title}{removal.artist ? ` · ${removal.artist}` : ''}
+              <span className={`tag removal-status ${removal.status}`}>{REMOVAL_STATUS[removal.status]}</span>
+            </p>
+            <p className="post-meta">
+              {formatDay(removal.removedAt)}{removal.removedByName ? ` by ${removal.removedByName}` : ''}: {removal.reason}
+            </p>
+            <p className="post-meta">
+              {removal.stats.plays} plays · {removal.stats.ratings} ratings · {removal.stats.comments} comments ·
+              {` ${removal.stats.collections} collections · ${removal.stats.files} files (${fileSize(removal.stats.bytes)})`}
+            </p>
+            <div className="album-actions">
+              {removal.status === 'failed' && (
+                <button type="button" className="btn-secondary" disabled={retrying} onClick={() => tryAgain(removal)}>Try again</button>
+              )}
+              {removal.status === 'removed' && (
+                <button type="button" className="btn-secondary" disabled={restoring} onClick={() => bringBack(removal)}>Restore</button>
+              )}
+            </div>
+            {removal.message && (
+              <details className="removal-log">
+                <summary>What happened</summary>
+                <pre>{removal.message}</pre>
+              </details>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+};
+
+const TABS = [
+  { key: 'requests', label: 'Requests', admin: false },
+  { key: 'add', label: 'Add a list', admin: false },
+  { key: 'free', label: 'Free music', admin: false },
+  { key: 'pending', label: 'Pending', admin: true },
+  { key: 'removed', label: 'Removed', admin: true },
+  { key: 'schedule', label: 'Schedule', admin: true },
+  { key: 'artists', label: 'Artists', admin: true }
+] as const;
+
+type Tab = (typeof TABS)[number]['key'];
+
+const CurationPage = () => {
+  const { hasRole } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const tabs = TABS.filter(option => !option.admin || hasRole('Admin'));
+  const tab: Tab = tabs.find(option => option.key === params.get('tab'))?.key ?? 'requests';
+
+  return (
+    <div className="stats-page">
+      <h1>Curation</h1>
+      <p className="hint">
+        Add music with the box in the sidebar. New music stays private until an admin publishes it.
+        {hasRole('Admin') && <> To remove an album or a single, open it in the <Link to={THESAURARIUM}>Thesaurarium</Link>.</>}
+      </p>
+
+      <div className="tabs" role="group" aria-label="Curation">
+        {tabs.map(option => (
+          <button key={option.key} type="button" aria-pressed={tab === option.key} onClick={() => setParams({ tab: option.key })}>
+            {option.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'requests' && <RequestsList />}
+      {tab === 'add' && <AddListTab />}
+      {tab === 'free' && <FreeMusicTab />}
+      {tab === 'pending' && <PendingList />}
+      {tab === 'removed' && <RemovedList />}
+      {tab === 'schedule' && <ScheduleTab />}
+      {tab === 'artists' && <ArtistsTab />}
+    </div>
+  );
+};
+
+export default CurationPage;

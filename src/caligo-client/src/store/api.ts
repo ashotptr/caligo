@@ -31,7 +31,13 @@ export const caligoApi = createApi({
     'Radio',
     'Songs',
     'Moderation',
-    'MlMonitoring'
+    'MlMonitoring',
+    'People',
+    'Removals',
+    'MusicRequests',
+    'Pending',
+    'Schedule',
+    'WatchedArtists'
   ],
   endpoints: () => ({})
 });

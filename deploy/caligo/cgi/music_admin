@@ -1,0 +1,238 @@
+#!/usr/bin/python3
+import json
+import os
+import shutil
+import signal
+import sys
+import tempfile
+
+MIXTAPE = "public_html/mixtape"
+MUSIC = "public_html/music"
+PLAYLIST = os.path.join(MUSIC, "playlist.json")
+REMOVED = os.environ.get("CALIGO_REMOVED", "/caligo-state/removed")
+
+
+def chunk(text):
+    data = text.encode("utf-8")
+    sys.stdout.buffer.write(b"%X\r\n%s\r\n" % (len(data), data))
+    sys.stdout.buffer.flush()
+
+
+def say(line):
+    chunk(line + "\n")
+
+
+def finish():
+    sys.stdout.buffer.write(b"0\r\n\r\n")
+    sys.stdout.buffer.flush()
+
+
+def safe(part):
+    return isinstance(part, str) and part not in ("", ".", "..") and not any(c in part for c in "/\\\0")
+
+
+def restart_radio():
+    try:
+        names = os.listdir("/proc")
+    except OSError:
+        return
+    for name in names:
+        if not name.isdigit():
+            continue
+        try:
+            with open(f"/proc/{name}/comm") as comm:
+                if comm.read().strip() == "radio_server":
+                    os.kill(int(name), signal.SIGTERM)
+        except (OSError, ValueError):
+            continue
+
+
+def radio_name(artist, album, title):
+    value = 0xcbf29ce484222325
+    for part in (artist, album, title):
+        for octet in part.encode("utf-8") + b"|":
+            value ^= octet
+            value = (value * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF
+    return "%x.mp3" % value
+
+
+def spellings(text):
+    found = {text, text.encode("utf-8").decode("latin-1")}
+    try:
+        found.add(text.encode("latin-1").decode("utf-8"))
+    except UnicodeError:
+        pass
+    return found
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as source:
+            return json.load(source)
+    except (OSError, ValueError):
+        return None
+
+
+def write_json(path, value, indent):
+    folder = os.path.dirname(path)
+    handle, temporary = tempfile.mkstemp(prefix=".tmp-", dir=folder)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as target:
+            json.dump(value, target, indent=indent, ensure_ascii=False)
+        os.replace(temporary, path)
+    except OSError:
+        if os.path.exists(temporary):
+            os.remove(temporary)
+        with open(path, "w", encoding="utf-8") as target:
+            json.dump(value, target, indent=indent, ensure_ascii=False)
+
+
+def album_facts(metadata):
+    metadata = metadata if isinstance(metadata, dict) else {}
+    titles = [track["title"] for track in metadata.get("tracks") or []
+              if isinstance(track, dict) and isinstance(track.get("title"), str)]
+    return str(metadata.get("albumArtist") or ""), str(metadata.get("albumTitle") or ""), titles
+
+
+def radio_matches(entries, metadata):
+    artist, album, titles = album_facts(metadata)
+    names, triples = set(), set()
+    for title in titles:
+        for spelled_artist in spellings(artist):
+            for spelled_album in spellings(album):
+                for spelled_title in spellings(title):
+                    names.add(radio_name(spelled_artist, spelled_album, spelled_title))
+                    triples.add((spelled_artist, spelled_album, spelled_title))
+    return [entry for entry in entries if isinstance(entry, dict) and (
+        entry.get("file") in names or (entry.get("artist"), entry.get("album"), entry.get("title")) in triples)]
+
+
+def playlist_entries():
+    entries = read_json(PLAYLIST)
+    return entries if isinstance(entries, list) else []
+
+
+def folder_files(path):
+    count, size = 0, 0
+    for root, _, files in os.walk(path):
+        for name in files:
+            try:
+                size += os.path.getsize(os.path.join(root, name))
+                count += 1
+            except OSError:
+                continue
+    return count, size
+
+
+def preview(folder):
+    path = os.path.join(MIXTAPE, folder)
+    metadata = read_json(os.path.join(path, "metadata.json"))
+    files, size = folder_files(path)
+    matched = radio_matches(playlist_entries(), metadata)
+    say("RESULT " + json.dumps({
+        "exists": os.path.isdir(path),
+        "files": files,
+        "bytes": size,
+        "radio": [entry.get("title") for entry in matched],
+        "metadata": metadata if isinstance(metadata, dict) else None}, ensure_ascii=False))
+
+
+def archive(path, removal):
+    target = os.path.join(REMOVED, str(removal))
+    os.makedirs(target, exist_ok=True)
+    source = os.path.join(path, "metadata.json")
+    metadata = read_json(source)
+    if metadata is None:
+        return read_json(os.path.join(target, "metadata.json"))
+    shutil.copyfile(source, os.path.join(target, "metadata.json"))
+    cover = metadata.get("coverFile") if isinstance(metadata, dict) else None
+    if safe(cover) and os.path.isfile(os.path.join(path, cover)):
+        shutil.copyfile(os.path.join(path, cover), os.path.join(target, cover))
+        say(f"> Archived metadata.json and {cover}.")
+    else:
+        say("> Archived metadata.json.")
+    return metadata
+
+
+def remove(folder, removal):
+    path = os.path.join(MIXTAPE, folder)
+    metadata = archive(path, removal)
+    if metadata is None and os.path.isdir(path):
+        say("ERROR: the album has no readable metadata.json, so nothing was deleted.")
+        return
+    if os.path.isdir(path):
+        files, _ = folder_files(path)
+        shutil.rmtree(path)
+        say(f"> Deleted the album folder ({files} files).")
+    else:
+        say("> The album folder was already gone.")
+    entries = playlist_entries()
+    matched = radio_matches(entries, metadata)
+    if matched:
+        keep = [entry for entry in entries if entry not in matched]
+        write_json(PLAYLIST, keep, 4)
+        still_used = {entry.get("file") for entry in keep if isinstance(entry, dict)}
+        for entry in matched:
+            name = entry.get("file")
+            if safe(name) and name not in still_used:
+                try:
+                    os.remove(os.path.join(MUSIC, name))
+                except FileNotFoundError:
+                    pass
+        restart_radio()
+        say(f"> Took {len(matched)} songs off the radio rotation.")
+    say(f"SUCCESS. Removed {folder}.")
+
+
+def publish(folder):
+    path = os.path.join(MIXTAPE, folder, "metadata.json")
+    metadata = read_json(path)
+    if not isinstance(metadata, dict):
+        say("ERROR: the album has no readable metadata.json.")
+        return
+    if "owners" not in metadata:
+        say(f"SUCCESS. {folder} was already public.")
+        return
+    del metadata["owners"]
+    write_json(path, metadata, 4)
+    say(f"SUCCESS. Published {folder}.")
+
+
+def main():
+    sys.stdout.buffer.write(
+        b"HTTP/1.1 200 OK\r\n"
+        b"Content-Type: text/plain; charset=utf-8\r\n"
+        b"Cache-Control: no-cache, no-transform\r\n"
+        b"X-Accel-Buffering: no\r\n"
+        b"Transfer-Encoding: chunked\r\n\r\n")
+
+    try:
+        length = int(os.environ.get("CONTENT_LENGTH") or 0)
+        request = json.loads(sys.stdin.buffer.read(length).decode("utf-8")) if length > 0 else {}
+    except (ValueError, UnicodeDecodeError):
+        request = {}
+
+    request = request if isinstance(request, dict) else {}
+    action = request.get("action")
+    folder = request.get("folder")
+    removal = request.get("id")
+
+    try:
+        if not safe(folder):
+            say("ERROR: send the album's folder name.")
+        elif action == "preview":
+            preview(folder)
+        elif action == "publish":
+            publish(folder)
+        elif action == "remove" and type(removal) is int and removal > 0:
+            remove(folder, removal)
+        else:
+            say("ERROR: unknown action.")
+    except OSError as error:
+        say(f"ERROR: {error.strerror or error}.")
+
+    finish()
+
+
+if __name__ == "__main__":
+    main()

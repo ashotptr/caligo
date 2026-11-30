@@ -198,8 +198,10 @@ namespace Caligo.Catalog.Infrastructure.Persistence
                 return new Dictionary<int, string>();
             }
 
+            var hidden = (await _viewer.PublicHiddenAsync(cancellationToken)).ContentIds;
+
             return await _db.Contents.AsNoTracking()
-                .Where(c => contentIds.Contains(c.ContentId))
+                .Where(c => contentIds.Contains(c.ContentId) && !hidden.Contains(c.ContentId))
                 .ToDictionaryAsync(c => c.ContentId, c => c.Title, cancellationToken);
         }
 
@@ -336,11 +338,12 @@ namespace Caligo.Catalog.Infrastructure.Persistence
         public async Task<IReadOnlyList<ArtistSummaryDto>> GetArtistsAsync(
             string? search, int limit, CancellationToken cancellationToken = default)
         {
-            var query = _db.Artists.AsNoTracking();
             var hidden = await _viewer.HiddenAsync(cancellationToken);
             var hiddenSongs = hidden.SongIds;
             var hiddenAlbums = hidden.AlbumIds;
             var hiddenSingles = hidden.SingleIds;
+            var hiddenArtists = hidden.ArtistIds;
+            var query = _db.Artists.AsNoTracking().Where(a => !hiddenArtists.Contains(a.ArtistId));
 
             if (search is not null)
             {
@@ -388,6 +391,11 @@ namespace Caligo.Catalog.Infrastructure.Persistence
             var hiddenAlbums = hidden.AlbumIds;
             var hiddenSingles = hidden.SingleIds;
             var hiddenSongs = hidden.SongIds;
+
+            if (hidden.ArtistIds.Contains(artistId))
+            {
+                return null;
+            }
 
             var albumIds = await _db.AlbumArtists.AsNoTracking()
                 .Where(link => link.ArtistId == artistId && !hiddenAlbums.Contains(link.AlbumId))
@@ -761,8 +769,17 @@ namespace Caligo.Catalog.Infrastructure.Persistence
                 song.Lyrics,
                 artists.OrderByDescending(a => a.Role == SongArtist.PrimaryRole).ToList(),
                 albums,
-                singles);
+                singles,
+                (await LicencesAsync(new List<int> { contentId }, cancellationToken)).GetValueOrDefault(contentId));
         }
+
+        private async Task<Dictionary<int, LicenceDto>> LicencesAsync(List<int> contentIds, CancellationToken cancellationToken) =>
+            await _db.MusicLicences.AsNoTracking()
+                .Where(l => contentIds.Contains(l.ContentId))
+                .ToDictionaryAsync(
+                    l => l.ContentId,
+                    l => new LicenceDto(l.LicenceName, l.LicenceUrl, l.Attribution, l.SourceName, l.SourceUrl),
+                    cancellationToken);
 
         private async Task<List<TrackDto>> TracksAsync(List<int> songIds, CancellationToken cancellationToken)
         {
@@ -785,9 +802,12 @@ namespace Caligo.Catalog.Infrastructure.Persistence
                 select new { link.SongId, a.Name }).ToListAsync(cancellationToken))
                 .ToLookup(x => x.SongId, x => x.Name);
 
+            var licences = await LicencesAsync(songs.Select(s => s.ContentId).ToList(), cancellationToken);
+
             return songs
                 .Select(s => new TrackDto(
-                    s.ContentId, s.SongId, s.Title, s.Duration, null, null, s.AudioUri, artists[s.SongId].ToList()))
+                    s.ContentId, s.SongId, s.Title, s.Duration, null, null, s.AudioUri, artists[s.SongId].ToList(),
+                    licences.GetValueOrDefault(s.ContentId)))
                 .ToList();
         }
 

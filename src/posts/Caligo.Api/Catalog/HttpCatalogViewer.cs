@@ -10,6 +10,7 @@ public class HttpCatalogViewer : ICatalogViewer
     private readonly IHttpContextAccessor _http;
     private readonly MixtapeVisibility _visibility;
     private Task<HiddenMusic>? _hidden;
+    private Task<HiddenMusic>? _public;
 
     public HttpCatalogViewer(IHttpContextAccessor http, MixtapeVisibility visibility)
     {
@@ -27,6 +28,13 @@ public class HttpCatalogViewer : ICatalogViewer
         }
     }
 
+    private bool IsAdministrator => _http.HttpContext?.User.IsInRole("Admin") == true;
+
     public Task<HiddenMusic> HiddenAsync(CancellationToken cancellationToken = default) =>
-        _hidden ??= _visibility.HiddenForAsync(UserName, cancellationToken);
+        _hidden ??= IsAdministrator
+            ? _visibility.RemovedOnlyAsync(cancellationToken)
+            : _visibility.HiddenForAsync(UserName, cancellationToken);
+
+    public Task<HiddenMusic> PublicHiddenAsync(CancellationToken cancellationToken = default) =>
+        _public ??= _visibility.HiddenForAsync(null, cancellationToken);
 }

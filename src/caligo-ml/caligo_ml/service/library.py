@@ -1,3 +1,5 @@
+import json
+import time
 from urllib.parse import unquote
 
 import numpy as np
@@ -10,6 +12,32 @@ from caligo_ml.clustering import best_k, cluster_report, most_similar
 from caligo_ml.service.store import songs
 
 BROWSER_ENCODED = set(b'"#<>?`{}')
+PRIVACY_FRESH = 30.0
+privacy = {}
+
+
+def private_folder(root, folder):
+    if root is None or not folder or folder in (".", "..") or "/" in folder or "\\" in folder:
+        return False
+    key = (str(root), folder)
+    now = time.monotonic()
+    known = privacy.get(key)
+    if known is not None and now - known[0] < PRIVACY_FRESH:
+        return known[1]
+    try:
+        album = json.loads((root / "mixtape" / folder / "metadata.json").read_text(encoding="utf-8"))
+        hidden = isinstance(album, dict) and bool(album.get("owners"))
+    except FileNotFoundError:
+        hidden = False
+    except (OSError, ValueError):
+        hidden = True
+    privacy[key] = (now, hidden)
+    return hidden
+
+
+def private_path(root, path):
+    parts = path.split("/")
+    return len(parts) == 3 and parts[0] == "mixtape" and private_folder(root, parts[1])
 
 
 def segment(name):

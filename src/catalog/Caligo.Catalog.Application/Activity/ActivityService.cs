@@ -14,14 +14,16 @@ public class ActivityService
     private readonly ICatalogReader _catalog;
     private readonly IStreamingAccounts _accounts;
     private readonly IActivityStore _activity;
+    private readonly ICatalogViewer _viewer;
     private readonly TimeProvider _time;
 
     public ActivityService(
-        ICatalogReader catalog, IStreamingAccounts accounts, IActivityStore activity, TimeProvider time)
+        ICatalogReader catalog, IStreamingAccounts accounts, IActivityStore activity, ICatalogViewer viewer, TimeProvider time)
     {
         _catalog = catalog;
         _accounts = accounts;
         _activity = activity;
+        _viewer = viewer;
         _time = time;
     }
 
@@ -125,11 +127,34 @@ public class ActivityService
     }
 
     public Task<Result<IReadOnlyList<WatchDto>>> GetHistoryAsync(Caller caller, CancellationToken cancellationToken = default) =>
-        ForUserAsync(caller, userId => _activity.GetHistoryAsync(userId, HistoryLimit, cancellationToken), cancellationToken);
+        ForUserAsync(
+            caller,
+            async userId => await VisibleAsync(
+                await _activity.GetHistoryAsync(userId, HistoryLimit, cancellationToken), watch => watch.ContentId, cancellationToken),
+            cancellationToken);
 
     public Task<Result<IReadOnlyList<RecommendationDto>>> GetRecommendationsAsync(
         Caller caller, CancellationToken cancellationToken = default) =>
-        ForUserAsync(caller, userId => _activity.GetRecommendationsAsync(userId, cancellationToken), cancellationToken);
+        ForUserAsync(
+            caller,
+            async userId => await VisibleAsync(
+                await _activity.GetRecommendationsAsync(userId, cancellationToken), pick => pick.ContentId, cancellationToken),
+            cancellationToken);
+
+    private async Task<IReadOnlyList<T>> VisibleAsync<T>(
+        IReadOnlyList<T> items, Func<T, int> contentId, CancellationToken cancellationToken)
+    {
+        var hidden = (await _viewer.HiddenAsync(cancellationToken)).ContentIds;
+
+        if (hidden.Count == 0 || items.Count == 0)
+        {
+            return items;
+        }
+
+        var set = hidden.ToHashSet();
+
+        return items.Where(item => !set.Contains(contentId(item))).ToList();
+    }
 
     public Task<Result<IReadOnlyList<NotificationDto>>> GetNotificationsAsync(
         Caller caller, CancellationToken cancellationToken = default) =>

@@ -30,13 +30,16 @@ public record MovieDto(int MovieId, float? Budget, float? BoxOffice);
 
 public record EpisodeDto(int SeriesId, string SeriesTitle, int SeasonNumber, string? SeasonName, int EpisodeNumber);
 
+public record LicenceDto(string Name, string? Url, string? Attribution, string? SourceName, string? SourceUrl);
+
 public record SongDto(
     int SongId,
     string? AudioUri,
     string? Lyrics,
     List<SongArtistDto> Artists,
     List<SongReleaseDto> Albums,
-    List<SongReleaseDto> Singles);
+    List<SongReleaseDto> Singles,
+    LicenceDto? Licence = null);
 
 public record SongArtistDto(int ArtistId, string Name, string? Role);
 
@@ -101,7 +104,9 @@ public static class ReleaseKinds
 public record ReleaseSummaryDto(
     string Kind, int Id, string Title, DateOnly? ReleaseDate, string? CoverUri, List<string> Artists, int Songs);
 
-public record TrackDto(int ContentId, int SongId, string Title, float Duration, int? DiscNumber, int? TrackNumber, string? AudioUri, List<string> Artists);
+public record TrackDto(
+    int ContentId, int SongId, string Title, float Duration, int? DiscNumber, int? TrackNumber, string? AudioUri, List<string> Artists,
+    LicenceDto? Licence = null);
 
 public record ArtistDetailDto(
     int ArtistId,

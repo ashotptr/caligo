@@ -178,6 +178,7 @@ export interface ContentDetail {
     artists: SongArtist[];
     albums: SongRelease[];
     singles: SongRelease[];
+    licence?: Licence | null;
   } | null;
   views: number;
   interactions: number;
@@ -229,6 +230,14 @@ export interface ActorDetail {
   contents: ContentSummary[];
 }
 
+export interface Licence {
+  name: string;
+  url: string | null;
+  attribution: string | null;
+  sourceName: string | null;
+  sourceUrl: string | null;
+}
+
 export interface Track {
   contentId: number;
   songId: number;
@@ -238,6 +247,7 @@ export interface Track {
   trackNumber: number | null;
   audioUri: string | null;
   artists: string[];
+  licence?: Licence | null;
 }
 
 export interface ArtistSummary {

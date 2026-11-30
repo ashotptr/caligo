@@ -1,3 +1,4 @@
+using Caligo.Catalog.Application.Abstractions;
 using Caligo.SharedKernel;
 
 namespace Caligo.Catalog.Application.Insights;
@@ -29,17 +30,27 @@ public interface IInsights
 public class InsightsService
 {
     private readonly IInsights _insights;
+    private readonly ICatalogViewer _viewer;
 
-    public InsightsService(IInsights insights)
+    public InsightsService(IInsights insights, ICatalogViewer viewer)
     {
         _insights = insights;
+        _viewer = viewer;
     }
 
-    public Task<IReadOnlyList<PopularContentDto>> GetPopularAsync(CancellationToken cancellationToken = default) =>
-        _insights.GetPopularAsync(cancellationToken);
+    public async Task<IReadOnlyList<PopularContentDto>> GetPopularAsync(CancellationToken cancellationToken = default) =>
+        await VisibleAsync(await _insights.GetPopularAsync(cancellationToken), row => row.ContentId, cancellationToken);
 
-    public Task<IReadOnlyList<EngagingContentDto>> GetEngagingAsync(CancellationToken cancellationToken = default) =>
-        _insights.GetEngagingAsync(cancellationToken);
+    public async Task<IReadOnlyList<EngagingContentDto>> GetEngagingAsync(CancellationToken cancellationToken = default) =>
+        await VisibleAsync(await _insights.GetEngagingAsync(cancellationToken), row => row.ContentId, cancellationToken);
+
+    private async Task<IReadOnlyList<T>> VisibleAsync<T>(
+        IReadOnlyList<T> rows, Func<T, int> contentId, CancellationToken cancellationToken)
+    {
+        var hidden = (await _viewer.HiddenAsync(cancellationToken)).ContentIds.ToHashSet();
+
+        return hidden.Count == 0 ? rows : rows.Where(row => !hidden.Contains(contentId(row))).ToList();
+    }
 
     public Task<IReadOnlyList<ActiveUserDto>> GetActiveUsersAsync(CancellationToken cancellationToken = default) =>
         _insights.GetActiveUsersAsync(cancellationToken);

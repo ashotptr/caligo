@@ -6,6 +6,7 @@ import type { PlayerTrack } from '../contexts/PlayerContext';
 import { downloadAll, downloadTrack } from '../downloads';
 import { titlePath } from '../thesaurarium';
 import type { ContentKind, SongAnalysis, Track } from '../types';
+import Attribution from './Attribution';
 import RadioQueueButton from './RadioQueueButton';
 import SongSound from './SongSound';
 
@@ -94,6 +95,7 @@ const TrackList = ({ tracks, numbered = true, album, albums, cover, download, in
                 {kind !== 'song' && <span className="post-meta"> · {kindLabel(kind)}</span>}
                 {track.artists.length > 0 && <span className="post-meta"> · {track.artists.join(', ')}</span>}
                 {track.audioUri && sounds?.[track.audioUri] && <SongSound song={sounds[track.audioUri]} />}
+                {track.licence && <span className="post-meta"> · <Attribution licence={track.licence} /></span>}
               </span>
               <span className="track-actions">
                 {isAuthenticated && !inCollection && (

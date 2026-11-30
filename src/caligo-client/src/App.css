@@ -1293,6 +1293,130 @@ a.tag:hover {
   margin: 0;
 }
 
+.people-search {
+  display: flex;
+  gap: 8px;
+  max-width: 420px;
+  margin: 16px 0;
+}
+
+.people-search input {
+  flex: 1;
+  min-width: 0;
+}
+
+.removal-facts {
+  margin: 12px 0;
+  padding-left: 18px;
+  line-height: 1.6;
+}
+
+.removal-reason {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0;
+}
+
+.removal-notify {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.removal-list {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.removal-list li {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.removal-cover {
+  width: 72px;
+  height: 72px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 6px;
+  background: var(--bg-dark);
+  border: 1px solid var(--border);
+}
+
+.removal-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.removal-title {
+  margin: 0 0 4px;
+  font-weight: 600;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.removal-status.failed {
+  color: var(--error);
+}
+
+.music-list {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  margin: 8px 0;
+}
+
+.licensed-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px 14px;
+  margin: 10px 0;
+}
+
+.licensed-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.attribution a {
+  text-decoration: underline;
+}
+
+.file-button {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.unpublished-note {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+}
+
+.unpublished-note p {
+  margin: 0 0 8px;
+}
+
+.removal-log pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
 .catalog-genre {
   display: flex;
   align-items: center;

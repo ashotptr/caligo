@@ -7,7 +7,7 @@ namespace Caligo.Api.Controllers;
 public abstract class ApiControllerBase : ControllerBase
 {
     protected Caller CurrentCaller() =>
-        new(User.FindFirstValue(ClaimTypes.NameIdentifier), User.IsInRole("Admin"));
+        new(User.FindFirstValue(ClaimTypes.NameIdentifier), User.IsInRole("Admin"), User.IsInRole("Writer"));
 
     protected static string ETag(int version) => $"\"{version}\"";
 
