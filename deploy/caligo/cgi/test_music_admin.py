@@ -113,6 +113,16 @@ class MusicAdminTests(unittest.TestCase):
         self.assertEqual(second, ["SUCCESS. band-record was already public."])
         self.assertEqual(json.loads(metadata.read_text(encoding="utf-8")), album)
 
+    @unittest.skipUnless(os.name == "posix", "file modes are a Linux thing")
+    def test_published_metadata_stays_readable_by_the_api(self):
+        metadata = self.album / "metadata.json"
+        album = json.loads(metadata.read_text(encoding="utf-8"))
+        metadata.write_text(json.dumps({**album, "owners": ["ann"]}), encoding="utf-8")
+
+        self.run_action(admin.publish, "band-record")
+
+        self.assertEqual(metadata.stat().st_mode & 0o777, 0o644)
+
     def test_an_album_without_metadata_is_left_alone(self):
         (self.album / "metadata.json").unlink()
 

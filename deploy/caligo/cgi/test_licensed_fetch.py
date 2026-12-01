@@ -106,6 +106,21 @@ class LicensedFetchTests(unittest.TestCase):
         self.assertEqual(metadata["source"]["url"], "https://www.jamendo.com/album/1")
         self.assertEqual((folder / "a.png").read_bytes()[:4], b"\x89PNG")
 
+    @unittest.skipUnless(os.name == "posix", "file modes are a Linux thing")
+    def test_a_saved_album_is_readable_by_the_api(self):
+        def fake_fetch(url, target, limit):
+            Path(target).write_bytes(MP3)
+            return 10
+
+        with mock.patch.object(fetcher, "fetch", side_effect=fake_fetch):
+            self.run_album(self.request())
+
+        folder = self.root / "public_html" / "mixtape" / "free-band-open-album"
+
+        self.assertEqual(folder.stat().st_mode & 0o777, 0o755)
+        for path in folder.iterdir():
+            self.assertTrue(path.stat().st_mode & 0o004, path.name)
+
     def test_an_album_that_exists_only_gains_an_owner(self):
         folder = self.root / "public_html" / "mixtape" / "free-band-open-album"
         folder.mkdir()

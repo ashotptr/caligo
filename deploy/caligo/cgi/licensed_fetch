@@ -298,6 +298,7 @@ def fetch_album(request):
         if os.path.exists(destination):
             existing(folder, owner)
             return
+        os.chmod(work, 0o755)
         shutil.move(work, destination)
         work = None
         say(f"SUCCESS. Album ready at: {folder}")

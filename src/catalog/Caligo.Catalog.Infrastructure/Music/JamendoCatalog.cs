@@ -73,25 +73,32 @@ namespace Caligo.Catalog.Infrastructure.Music
 
             var ids = string.Join('+', albums.Select(album => album.Id));
 
-            using var document = await GetAsync($"tracks/?album_id={ids}&limit=200&include=licenses&audiodlformat=mp32", cancellationToken);
+            using var document = await GetAsync($"albums/tracks/?id={ids}&limit={SearchLimit}&audiodlformat=mp32", cancellationToken);
 
             var tracks = Results(document)
-                .Where(track => track.TryGetProperty("audiodownload_allowed", out var allowed) && allowed.ValueKind == JsonValueKind.True)
-                .Select(track => (
-                    AlbumId: Text(track, "album_id") ?? string.Empty,
+                .SelectMany(album => DownloadableTracks(album).Select(track => (
+                    AlbumId: Text(album, "id") ?? string.Empty,
                     Track: new JamendoTrack(
                         Text(track, "id") ?? string.Empty,
                         Text(track, "name") ?? "Untitled",
-                        Text(track, "artist_name") ?? "Unknown",
+                        Text(track, "artist_name") ?? Text(album, "artist_name") ?? "Unknown",
                         Number(track, "position"),
                         Https(Text(track, "audiodownload")) ?? string.Empty,
                         Text(track, "license_ccurl"),
-                        Https(Text(track, "shareurl")) ?? $"https://www.jamendo.com/track/{Text(track, "id")}")))
+                        Https(Text(track, "shareurl")) ?? $"https://www.jamendo.com/track/{Text(track, "id")}"))))
                 .Where(pair => pair.Track.DownloadUrl.Length > 0)
                 .ToLookup(pair => pair.AlbumId, pair => pair.Track);
 
             return albums.Select(album => album with { Tracks = tracks[album.Id].OrderBy(track => track.Position).ToList() }).ToList();
         }
+
+        private static IEnumerable<JsonElement> DownloadableTracks(JsonElement album) =>
+            album.TryGetProperty("tracks", out var tracks) && tracks.ValueKind == JsonValueKind.Array
+                ? tracks.EnumerateArray().Where(track =>
+                    track.ValueKind == JsonValueKind.Object &&
+                    track.TryGetProperty("audiodownload_allowed", out var allowed) &&
+                    allowed.ValueKind == JsonValueKind.True)
+                : Enumerable.Empty<JsonElement>();
 
         private async Task<JsonDocument> GetAsync(string path, CancellationToken cancellationToken)
         {

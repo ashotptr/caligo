@@ -9,6 +9,8 @@ dist/
 build/
 /media/
 /data/
+/src/caligo/public_html/mixtape/
+/src/caligo/public_html/music/
 
 .env
 .env.local
