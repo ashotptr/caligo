@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { useGetContentListInfiniteQuery, useGetGenresQuery } from '../api/catalogApi';
-import { KINDS, catalogError } from '../catalog';
+import { KINDS, SHOW_VIDEO, catalogError } from '../catalog';
 import ContentCard from '../components/ContentCard';
 import InsightPanels from '../components/InsightPanels';
 import ThesaurariumNav from '../components/ThesaurariumNav';
@@ -10,7 +10,7 @@ import type { ContentKind } from '../types';
 const CatalogPage = () => {
   const [params, setParams] = useSearchParams();
 
-  const kind = params.get('kind') ?? '';
+  const kind = SHOW_VIDEO ? params.get('kind') ?? '' : 'song';
   const genreId = params.get('genreId') ?? '';
   const activeQuery = params.get('query') ?? '';
 
@@ -44,7 +44,7 @@ const CatalogPage = () => {
   };
 
 
-  const filtered = kind !== '' || genreId !== '' || activeQuery !== '';
+  const filtered = (SHOW_VIDEO && kind !== '') || genreId !== '' || activeQuery !== '';
 
   return (
     <div>
@@ -57,18 +57,20 @@ const CatalogPage = () => {
       )}
 
       <div className="catalog-filters">
-        <div className="tabs" role="group" aria-label="Kind of title">
-          {KINDS.map(option => (
-            <button
-              key={option.value}
-              type="button"
-              aria-pressed={kind === option.value}
-              onClick={() => change({ kind: option.value })}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
+        {SHOW_VIDEO && (
+          <div className="tabs" role="group" aria-label="Kind of title">
+            {KINDS.map(option => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={kind === option.value}
+                onClick={() => change({ kind: option.value })}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         <label className="catalog-genre">
           Genre
@@ -81,7 +83,7 @@ const CatalogPage = () => {
         </label>
       </div>
 
-      {!filtered && <InsightPanels />}
+      {SHOW_VIDEO && !filtered && <InsightPanels />}
 
       {loading && <p className="status-line">Loading titles…</p>}
       {error && <p className="form-error">{error}</p>}

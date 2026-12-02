@@ -44,7 +44,7 @@ const JamendoSearch = () => {
   return (
     <section className="stats-section">
       <h2>Jamendo</h2>
-      <p className="hint">Free albums whose artists allow downloads. Each song keeps its licence and a link back to Jamendo.</p>
+      <p className="hint">Free albums their artists allow you to download.</p>
 
       <form
         className="people-search"
@@ -120,7 +120,7 @@ const LinksForm = () => {
     <section className="stats-section">
       <h2>Your own links</h2>
       <p className="hint">
-        For music with a free licence from another site. Check the site's terms first. Each line of songs is a direct https link to an mp3, then |, then the title.
+        Free music from another site. Check its terms first. One song per line: its link, then |, then its title.
       </p>
 
       <div className="licensed-form">

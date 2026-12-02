@@ -20,6 +20,7 @@ import AddListTab from '../components/curation/AddListTab';
 import ArtistsTab from '../components/curation/ArtistsTab';
 import FreeMusicTab from '../components/curation/FreeMusicTab';
 import ScheduleTab from '../components/curation/ScheduleTab';
+import IngestPanel from '../components/IngestPanel';
 import { useAuth, useToast } from '../store/hooks';
 import { THESAURARIUM } from '../thesaurarium';
 
@@ -83,7 +84,7 @@ const RequestsList = () => {
   }
 
   if (requests.length === 0) {
-    return <p className="status-line">Nothing has been asked for yet. Use the box in the sidebar.</p>;
+    return <p className="status-line">Nothing has been asked for yet.</p>;
   }
 
   return (
@@ -307,8 +308,9 @@ const CurationPage = () => {
   return (
     <div className="stats-page">
       <h1>Curation</h1>
+      <IngestPanel />
       <p className="hint">
-        Add music with the box in the sidebar. New music stays private until an admin publishes it.
+        New music stays private until an admin publishes it.
         {hasRole('Admin') && <> To remove an album or a single, open it in the <Link to={THESAURARIUM}>Thesaurarium</Link>.</>}
       </p>
 

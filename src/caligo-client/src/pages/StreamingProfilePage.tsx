@@ -9,7 +9,7 @@ import {
   useGetSpendingQuery,
   useGetStreamingProfileQuery
 } from '../api/profileApi';
-import { catalogError, formatAmount, formatDay, kindLabel, planName, statusOf } from '../catalog';
+import { SHOW_VIDEO, catalogError, formatAmount, formatDay, isVideo, kindLabel, planName, statusOf } from '../catalog';
 import { formatDateTime } from '../dates';
 import { titlePath } from '../thesaurarium';
 
@@ -36,8 +36,10 @@ const StreamingProfilePage = () => {
 
   const { data: plans = [] } = useGetPlansQuery(undefined, skip);
   const { data: spending = null } = useGetSpendingQuery(undefined, skip);
-  const { data: history = [] } = useGetHistoryQuery(undefined, skip);
-  const { data: recommendations = [] } = useGetRecommendationsQuery(undefined, skip);
+  const { data: allHistory = [] } = useGetHistoryQuery(undefined, skip);
+  const { data: allRecommendations = [] } = useGetRecommendationsQuery(undefined, skip);
+  const history = allHistory.filter(entry => SHOW_VIDEO || !isVideo(entry.kind));
+  const recommendations = allRecommendations.filter(item => SHOW_VIDEO || !isVideo(item.kind));
   const { data: notifications = [] } = useGetNotificationsQuery(undefined, skip);
   const [createProfile, { isLoading: busy }] = useCreateStreamingProfileMutation();
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -69,8 +71,7 @@ const StreamingProfilePage = () => {
       <div className="editor-page">
         <h1>Your profile</h1>
         <p className="lede">
-          Set up your profile to rate and comment on titles, keep a history of what you watch and listen to,
-          and get recommendations.
+          Set up your profile to rate and comment, keep a history of what you listen to, and get recommendations.
         </p>
 
         {error && <p className="form-error">{error}</p>}
@@ -156,7 +157,7 @@ const StreamingProfilePage = () => {
       <section className="catalog-section">
         <h2>Recommended for you</h2>
         {recommendations.length === 0 && (
-          <p className="status-line">Watch or listen to any title and recommendations appear here.</p>
+          <p className="status-line">Listen to anything and recommendations appear here.</p>
         )}
         <ul className="dashboard-list">
           {recommendations.map(item => (
@@ -186,7 +187,7 @@ const StreamingProfilePage = () => {
 
       <section className="catalog-section">
         <h2>History</h2>
-        {history.length === 0 && <p className="status-line">Nothing watched or listened to yet.</p>}
+        {history.length === 0 && <p className="status-line">Nothing listened to yet.</p>}
         <ul className="dashboard-list">
           {history.map(entry => (
             <li key={entry.watchedContentId}>

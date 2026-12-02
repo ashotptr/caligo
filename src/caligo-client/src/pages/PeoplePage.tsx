@@ -27,8 +27,6 @@ const PeoplePage = () => {
   return (
     <div className="stats-page">
       <h1>People</h1>
-      <p className="hint">Admin: everything. Writer: writes posts and adds music. Reader: neither.</p>
-      <p className="hint">A new role reaches the person within 15 minutes, or when they sign in again. Adding music stops at once for anyone moved to Reader.</p>
 
       <form
         className="people-search"

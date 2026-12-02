@@ -1,6 +1,10 @@
 import { statusOf, textOf } from './api/errors';
 import type { ContentKind, Plan } from './types';
 
+export const SHOW_VIDEO = false;
+
+export const isVideo = (kind: string | null | undefined): boolean => kind === 'movie' || kind === 'episode';
+
 export const KINDS: { value: ContentKind | ''; label: string }[] = [
   { value: '', label: 'Everything' },
   { value: 'movie', label: 'Movies' },

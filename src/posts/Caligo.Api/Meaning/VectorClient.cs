@@ -10,6 +10,8 @@ public class MeaningOptions
     public string? VectorUrl { get; set; }
 
     public TimeSpan IndexEvery { get; set; } = TimeSpan.FromMinutes(10);
+
+    public bool IncludeVideo { get; set; }
 }
 
 public record VectorPointInfo(string Id, string Hash);

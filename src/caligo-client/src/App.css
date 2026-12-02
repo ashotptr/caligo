@@ -2219,6 +2219,10 @@ a.tag:hover {
   opacity: 0.8;
 }
 
+.stats-page .acquisition-panel {
+  max-width: 560px;
+}
+
 .acquisition-panel {
   margin: 10px 0 20px;
   padding: 15px;

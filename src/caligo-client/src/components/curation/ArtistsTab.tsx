@@ -30,12 +30,11 @@ const ArtistsTab = () => {
   return (
     <section className="stats-section">
       <p className="hint">
-        Once a night, new albums by these artists are found on Spotify and put in line, up to five a night. They stay private until published.
-        The first check only notes the day watching starts.
+        New albums by these artists are added each night and stay private until published.
       </p>
 
-      {schedule && !schedule.newReleasesEnabled && <p className="status-line">This is switched off on the server.</p>}
-      {schedule && schedule.newReleasesEnabled && !schedule.spotifyReady && <p className="status-line">Spotify keys are not set.</p>}
+      {schedule && !schedule.newReleasesEnabled && <p className="status-line">Not available right now.</p>}
+      {schedule && schedule.newReleasesEnabled && !schedule.spotifyReady && <p className="status-line">Not available right now.</p>}
 
       <div className="album-actions">
         <button type="button" className="btn-secondary" disabled={scanning} onClick={scanNow}>{scanning ? 'Checking...' : 'Check now'}</button>

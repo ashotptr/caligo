@@ -24,7 +24,7 @@ const MlPanels = () => {
     <div className="ml-panels">
       <h3>Models in use</h3>
       {monitoring.models.length === 0 ? (
-        <p className="status-line">No model has been promoted yet.</p>
+        <p className="status-line">No model yet.</p>
       ) : (
         <DataTable
           columns={['Task', 'Version', 'Model', 'Metric', 'Test score']}
@@ -34,7 +34,7 @@ const MlPanels = () => {
 
       <h3>Drift</h3>
       {monitoring.drift.length === 0 ? (
-        <p className="status-line">No drift report yet.</p>
+        <p className="status-line">No report yet.</p>
       ) : (
         <DataTable
           columns={['Task', 'Checked', 'PSI', 'Status', 'Rows']}

@@ -57,16 +57,15 @@ const MediaAdmin = ({ contentId }: { contentId: number }) => {
 
       {media && (
         <p className="hint">
-          {media.status === 'ready' && `Ready: ${media.formats.join(', ')} · ${media.renditions.length} renditions`}
-          {media.status === 'queued' && 'Waiting for the packager…'}
-          {media.status === 'packaging' && 'The packager is working on it…'}
-          {media.status === 'failed' && `Packaging failed: ${media.error ?? 'no reason given'}`}
-          {media.sourceFile && ` · source ${media.sourceFile}`}
-          {media.playable && media.status !== 'ready' && ' · the previous package still plays'}
+          {media.status === 'ready' && 'Ready'}
+          {media.status === 'queued' && 'Waiting…'}
+          {media.status === 'packaging' && 'Getting it ready…'}
+          {media.status === 'failed' && 'Could not get it ready.'}
+          {media.playable && media.status !== 'ready' && ' · the earlier version still plays'}
         </p>
       )}
 
-      {inbox !== undefined && inbox.length === 0 && <p className="hint">The incoming folder has no video files.</p>}
+      {inbox !== undefined && inbox.length === 0 && <p className="hint">No new videos.</p>}
 
       {inbox !== undefined && inbox.length > 0 && (
         <div className="media-admin-form">
@@ -76,15 +75,15 @@ const MediaAdmin = ({ contentId }: { contentId: number }) => {
             ))}
           </select>
           <button type="button" onClick={() => void queue()} disabled={!source || sending || busy(media)}>
-            {media?.playable ? 'Package again' : 'Package'}
+            {media?.playable ? 'Prepare again' : 'Prepare'}
           </button>
         </div>
       )}
 
       {chosen && chosen.subtitles.length > 0 && (
         <p className="hint">
-          Subtitles next to it:{' '}
-          {chosen.subtitles.map(subtitle => `${subtitle.language}${subtitle.known ? '' : ' (unknown language, skipped)'}`).join(', ')}
+          Subtitles:{' '}
+          {chosen.subtitles.filter(subtitle => subtitle.known).map(subtitle => subtitle.language).join(', ')}
         </p>
       )}
 

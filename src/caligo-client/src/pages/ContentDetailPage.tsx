@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router-dom';
 import { useGetContentQuery, useGetMediaQuery, useGetSimilarQuery } from '../api/catalogApi';
 import { useGetSongAnalysisQuery } from '../api/mlApi';
-import { catalogError, formatCount, formatDay, formatDuration, formatRating, kindLabel, statusOf } from '../catalog';
+import { SHOW_VIDEO, catalogError, formatCount, formatDay, formatDuration, formatRating, isVideo, kindLabel, statusOf } from '../catalog';
 import CastPayAdmin from '../components/CastPayAdmin';
 import CommentsSection from '../components/CommentsSection';
 import DetailHeader from '../components/DetailHeader';
@@ -38,7 +38,7 @@ const ContentDetailPage = () => {
   const audioUri = content?.song?.audioUri ?? null;
   const { currentData: sound } = useGetSongAnalysisQuery(audioUri ?? '', { skip: !audioUri });
 
-  const similar = (similarTitles ?? []).filter(item => item.similarity > 0);
+  const similar = (similarTitles ?? []).filter(item => item.similarity > 0 && (SHOW_VIDEO || !isVideo(item.kind)));
   const error = loadError
     ? statusOf(loadError) === 404
       ? 'This title is not in the Thesaurarium.'

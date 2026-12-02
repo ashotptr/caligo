@@ -32,10 +32,8 @@ const ActivitySection = () => {
   return (
     <section className="stats-section">
       <h2>Activity</h2>
-      <p className="hint">
-        What people did on the site in the last {report?.days ?? 7} days. Kept for 90 days, with no typed text and no e-mail addresses.
-      </p>
-      {report && !report.enabled && <p className="status-line">Activity analytics are switched off on this server.</p>}
+      <p className="hint">Last {report?.days ?? 7} days.</p>
+      {report && !report.enabled && <p className="status-line">Not available right now.</p>}
       {report?.enabled && daily.length === 0 && <p className="status-line">Nothing has happened yet.</p>}
       {report?.enabled && daily.length > 0 && (
         <>

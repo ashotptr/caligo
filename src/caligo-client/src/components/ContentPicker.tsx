@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useFindContentQuery } from '../api/catalogApi';
-import { kindLabel, statusOf, yearOf } from '../catalog';
+import { SHOW_VIDEO, isVideo, kindLabel, statusOf, yearOf } from '../catalog';
 import type { ContentSummary } from '../types';
 
 export interface PickedContent {
@@ -26,7 +26,7 @@ const ContentPicker = ({ value, onChange }: ContentPickerProps) => {
   const searching = term.length >= 2 && term === query.trim();
   const { currentData, error } = useFindContentQuery({ query: term, limit: 8 }, { skip: !searching });
 
-  const results = searching ? currentData?.items ?? [] : [];
+  const results = (searching ? currentData?.items ?? [] : []).filter(item => SHOW_VIDEO || !isVideo(item.kind));
   const searched = searching && currentData !== undefined;
   const unavailable = statusOf(error) === 503;
 

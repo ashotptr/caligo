@@ -11,7 +11,6 @@ const MeaningSearchPage = () => {
   return (
     <div>
       <h1>Search by meaning</h1>
-      <p className="lede">Finds posts, songs and films that are about what you typed, even when the words are different.</p>
 
       {q.length === 0 && <p className="status-line">Type what you are looking for in the search box.</p>}
       {q.length > 0 && isFetching && <p className="status-line">Searching...</p>}

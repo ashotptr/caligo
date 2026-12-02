@@ -40,6 +40,6 @@ describe('ActivitySection', () => {
 
     renderWithStore(<ActivitySection />);
 
-    expect(await screen.findByText('Activity analytics are switched off on this server.')).toBeInTheDocument();
+    expect(await screen.findByText('Not available right now.')).toBeInTheDocument();
   });
 });

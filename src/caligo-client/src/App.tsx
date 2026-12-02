@@ -32,7 +32,6 @@ import OmniscientPage from './pages/OmniscientPage';
 import PeoplePage from './pages/PeoplePage';
 import CurationPage from './pages/CurationPage';
 import FogGate from './components/FogGate';
-import IngestPanel from './components/IngestPanel';
 import PlayerBar from './components/PlayerBar';
 import TopBar from './components/TopBar';
 import { PROFILE } from './catalog';
@@ -73,8 +72,6 @@ const App = () => {
           {hasRole('Admin') && <NavLink to="/people" className="nav-btn">People</NavLink>}
           {hasRole('Admin', 'Writer') && <NavLink to="/posts/new" className="nav-btn">Write</NavLink>}
         </nav>
-
-        {hasRole('Admin', 'Writer') && <IngestPanel />}
       </aside>
 
       {menuOpen && <div className="sidebar-scrim" onClick={() => setMenuOpen(false)} />}

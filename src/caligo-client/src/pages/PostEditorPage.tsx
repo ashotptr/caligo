@@ -217,14 +217,14 @@ const PostEditorPage = () => {
 
             {status === 'scheduled' && scheduledFor && (
               <p className="hint">
-                Currently scheduled for {formatDateTime(scheduledFor)}. Publish now puts it live within a few seconds.
+                Currently scheduled for {formatDateTime(scheduledFor)}.
               </p>
             )}
           </fieldset>
         )}
 
         <div className="editor-toolbar">
-          <span className="hint">Markdown with fenced code blocks is supported.</span>
+          <span className="hint">Markdown works here.</span>
           <button
             type="button"
             className="link-button"

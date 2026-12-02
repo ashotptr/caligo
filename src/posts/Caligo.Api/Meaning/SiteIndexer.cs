@@ -65,12 +65,13 @@ public static class SiteDocuments
         }
 
         var catalog = services.GetRequiredService<CatalogService>();
+        var kind = services.GetRequiredService<IOptions<MeaningOptions>>().Value.IncludeVideo ? null : ContentKinds.Song;
 
         cursor = null;
 
         do
         {
-            var page = await catalog.GetPageAsync(null, null, null, cursor, Page, cancellationToken);
+            var page = await catalog.GetPageAsync(kind, null, null, cursor, Page, cancellationToken);
 
             if (page.Value is not { } found)
             {

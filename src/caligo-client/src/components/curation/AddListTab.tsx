@@ -41,8 +41,7 @@ const AddListTab = () => {
   return (
     <section className="stats-section">
       <p className="hint">
-        One album per line: a Spotify link, or "Artist - Album". Lines starting with # are skipped, up to 200 lines.
-        Lists download during the night window, or right away when an admin says so on the Schedule tab.
+        One album per line: a Spotify link, or "Artist - Album".
       </p>
 
       <textarea

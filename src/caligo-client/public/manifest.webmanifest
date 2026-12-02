@@ -1,7 +1,7 @@
 {
   "name": "Caligo",
   "short_name": "Caligo",
-  "description": "Caligo: radio, music, films and series, and posts",
+  "description": "Caligo: radio, music and posts",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

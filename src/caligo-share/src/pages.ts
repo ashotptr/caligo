@@ -50,7 +50,7 @@ const SECTION_PAGES: Record<SectionType, Details> = {
     kind: 'website',
     label: 'Caligo',
     title: 'Caligo',
-    description: 'Radio, music, films and series, and posts.',
+    description: 'Radio, music and posts.',
     imagePath: null
   },
   radio: {
@@ -64,7 +64,7 @@ const SECTION_PAGES: Record<SectionType, Details> = {
     kind: 'website',
     label: 'Thesaurarium',
     title: 'Thesaurarium',
-    description: 'Films, series, episodes, actors, artists, albums and songs.',
+    description: 'Artists, albums and songs.',
     imagePath: null
   },
   'chat-rooms': {

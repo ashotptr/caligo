@@ -8,7 +8,7 @@ import {
   useGetSavedQueriesQuery,
   useLazyRunSavedQueryQuery
 } from '../api/insightsApi';
-import { catalogError } from '../catalog';
+import { SHOW_VIDEO, catalogError } from '../catalog';
 import ActivitySection from '../components/ActivitySection';
 import DataTable from '../components/DataTable';
 import MlPanels from '../components/MlPanels';
@@ -20,7 +20,7 @@ const InsightsPage = () => {
   const { data: engaging = [], error: engagingError } = useGetEngagingQuery();
   const { data: activeUsers = [], error: usersError } = useGetActiveUsersQuery();
   const { data: queries = [], error: queriesError } = useGetSavedQueriesQuery();
-  const { data: playback = null } = useGetPlaybackQualityQuery(7);
+  const { data: playback = null } = useGetPlaybackQualityQuery(7, { skip: !SHOW_VIDEO });
   const [runQuery] = useLazyRunSavedQueryQuery();
   const [importMusicCall, { isLoading: importing }] = useImportMusicMutation();
 
@@ -56,24 +56,22 @@ const InsightsPage = () => {
 
   return (
     <div className="stats-page">
-      <h1>Catalog insights</h1>
+      <h1>Insights</h1>
 
       {error && <p className="form-error">{error}</p>}
 
       <section className="stats-section">
-        <h2>Most watched</h2>
-        <p className="hint">View popularcontent</p>
+        <h2>Most played</h2>
         <DataTable
-          columns={['content_id', 'title', 'totalviews']}
+          columns={['id', 'title', 'plays']}
           rows={popular.map(row => [row.contentId, row.title, row.totalViews])}
         />
       </section>
 
       <section className="stats-section">
         <h2>Most engaging</h2>
-        <p className="hint">View engagingcontent</p>
         <DataTable
-          columns={['content_id', 'title', 'total_views', 'total_interactions', 'comments_left', 'engagement_ratio']}
+          columns={['id', 'title', 'plays', 'likes and ratings', 'comments', 'engagement']}
           rows={engaging.map(row => [
             row.contentId, row.title, row.totalViews, row.totalInteractions, row.commentsLeft, row.engagementRatio
           ])}
@@ -81,10 +79,9 @@ const InsightsPage = () => {
       </section>
 
       <section className="stats-section">
-        <h2>Most active users</h2>
-        <p className="hint">View activeusers</p>
+        <h2>Most active listeners</h2>
         <DataTable
-          columns={['user_id', 'full_name', 'total_views', 'total_interactions', 'comments_left']}
+          columns={['id', 'name', 'plays', 'likes and ratings', 'comments']}
           rows={activeUsers.map(row => [
             row.userId, row.fullName, row.totalViews, row.totalInteractions, row.commentsLeft
           ])}
@@ -119,39 +116,34 @@ const InsightsPage = () => {
         )}
       </section>
 
-      <section className="stats-section">
-        <h2>Video playback</h2>
-        <p className="hint">
-          Last {playback?.days ?? 7} days of player events (start-up, stalls, quality switches), from Kafka through ClickHouse.
-        </p>
-        {playback && !playback.enabled && <p className="status-line">Playback analytics are switched off on this server.</p>}
-        {playback?.enabled && playback.titles.length === 0 && <p className="status-line">Nobody has watched anything yet.</p>}
-        {playback?.enabled && playback.titles.length > 0 && (
-          <DataTable
-            columns={['title', 'sessions', 'median start-up ms', 'p95 start-up ms', 'stalls', 'stalled s', 'quality switches', 'errors', 'hls.js / native / dash / mp4']}
-            rows={playback.titles.map(row => [
-              row.title,
-              row.sessions,
-              Math.round(row.medianStartupMs),
-              Math.round(row.p95StartupMs),
-              row.stalls,
-              Math.round(row.stallMs / 100) / 10,
-              row.qualitySwitches,
-              row.errors,
-              `${row.hlsStartups} / ${row.nativeHlsStartups} / ${row.dashStartups} / ${row.progressiveStartups}`
-            ])}
-          />
-        )}
-      </section>
+      {SHOW_VIDEO && (
+        <section className="stats-section">
+          <h2>Video playback</h2>
+          {playback && !playback.enabled && <p className="status-line">Not available right now.</p>}
+          {playback?.enabled && playback.titles.length === 0 && <p className="status-line">Nobody has watched anything yet.</p>}
+          {playback?.enabled && playback.titles.length > 0 && (
+            <DataTable
+              columns={['title', 'sessions', 'start-up (ms)', 'slowest start-up (ms)', 'stalls', 'stalled (s)', 'quality changes', 'errors']}
+              rows={playback.titles.map(row => [
+                row.title,
+                row.sessions,
+                Math.round(row.medianStartupMs),
+                Math.round(row.p95StartupMs),
+                row.stalls,
+                Math.round(row.stallMs / 100) / 10,
+                row.qualitySwitches,
+                row.errors
+              ])}
+            />
+          )}
+        </section>
+      )}
 
       <ActivitySection />
 
       <section className="stats-section">
         <h2>Music library</h2>
-        <p className="lede">
-          Reads the radio playlist and the mixtape albums from Caligo's files and adds what is missing as
-          artists, albums and songs. Running it again adds nothing twice.
-        </p>
+        <p className="lede">Adds the radio's music that isn't in the Thesaurarium yet.</p>
         <button type="button" onClick={importMusic} disabled={importing}>
           {importing ? 'Importing…' : 'Import music'}
         </button>

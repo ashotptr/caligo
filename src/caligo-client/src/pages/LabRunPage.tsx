@@ -14,7 +14,7 @@ const megabytes = (value: number | null) => (value === null ? null : Math.round(
 const percent = (value: number | null) => (value === null ? null : Math.round(value * 10) / 10);
 
 const describe = (row: LabContestant) =>
-  `${row.contestant} (${row.protocol} on ${row.server}): latency ${milliseconds(row.latencyP50Ms) ?? '—'} ms, `
+  `${row.contestant}: delay ${milliseconds(row.latencyP50Ms) ?? '—'} ms, `
   + `start-up ${milliseconds(row.startupP50Ms) ?? '—'} ms, ${row.connected}/${row.listeners} connected`;
 
 const LabRunPage = () => {
@@ -71,16 +71,10 @@ const LabRunPage = () => {
 
   return (
     <div className="stats-page">
-      <h1>Streaming lab</h1>
-      <p className="lede">
-        Every way of streaming the radio, fed by one source and measured the same way: listeners per contestant, a shared
-        playback model for start-up and stalls, coded beeps for latency, and the server's CPU and memory while it is under
-        load. Start a run with <code>deploy/lab/run-lab.sh &lt;scenario&gt;</code>.
-      </p>
+      <h1>Lab</h1>
 
       {error && <p className="form-error">{error}</p>}
-      {runs && !runs.enabled && <p className="status-line">Lab results are switched off on this server.</p>}
-      {runs?.enabled && runs.runs.length === 0 && <p className="status-line">No run has been recorded yet.</p>}
+      {runs && (!runs.enabled || runs.runs.length === 0) && <p className="status-line">No runs yet.</p>}
 
       {runs && runs.runs.length > 0 && (
         <label className="lab-picker">
@@ -88,7 +82,7 @@ const LabRunPage = () => {
           <select value={runId ?? ''} onChange={event => navigate(`/lab/${event.target.value}`)}>
             {runs.runs.map(item => (
               <option key={item.runId} value={item.runId}>
-                {formatDateTime(item.startedAt)} · {item.scenario} · {item.contestants} contestants
+                {formatDateTime(item.startedAt)} · {item.scenario} · {item.contestants} ways
               </option>
             ))}
           </select>
@@ -100,10 +94,7 @@ const LabRunPage = () => {
           <section className="stats-section">
             <h2>{run.scenario}</h2>
             <p className="hint">
-              {run.listeners} listeners for {run.seconds} s, {run.repetitions} repetition{run.repetitions === 1 ? '' : 's'},
-              impairment <code>{run.profile}</code>
-              {run.sourceBiasMs !== null && <> · the source's beeps left {Math.round(run.sourceBiasMs)} ms after each second</>}
-              {' '}· {formatDateTime(run.startedAt)}
+              {run.listeners} listeners · {run.seconds} s · {run.repetitions} round{run.repetitions === 1 ? '' : 's'} · {formatDateTime(run.startedAt)}
             </p>
             {ranked.length > 0 && (
               <BarLineChart
@@ -114,9 +105,9 @@ const LabRunPage = () => {
                   bar: row.latencyP50Ms,
                   line: row.startupP50Ms
                 }))}
-                barLegend="latency p50 (left)"
-                lineLegend="start-up p50 (right)"
-                ariaLabel={`Latency and start-up of ${ranked.length} contestants`}
+                barLegend="delay (left)"
+                lineLegend="start-up (right)"
+                ariaLabel={`Delay and start-up of ${ranked.length} ways`}
                 unit=" ms"
                 everyLabel
               />
@@ -124,17 +115,12 @@ const LabRunPage = () => {
           </section>
 
           <section className="stats-section">
-            <h2>Contestants</h2>
-            <p className="hint">
-              Medians over every listener; spread is the gap between the best and worst repetition. Latency is measured from
-              the source's clock to the moment the audio would play, on one probe listener per contestant (every browser
-              listener for WebRTC); it is empty where the stream does not carry the lab's signal.
-            </p>
+            <h2>Ways</h2>
             <DataTable
               columns={[
-                'contestant', 'protocol', 'server', 'connected', 'first byte ms', 'start-up p50 ms', 'start-up p95 ms',
-                'start-up spread ms', 'stalls / listener-min', 'latency p50 ms', 'latency spread ms', 'data latency ms',
-                'CPU mean %', 'CPU peak %', 'memory MB', 'impaired packets / lost / overflowed', 'errors'
+                'way', 'protocol', 'server', 'connected', 'first byte (ms)', 'start-up (ms)', 'slowest start-up (ms)',
+                'start-up range (ms)', 'stalls a minute', 'delay (ms)', 'delay range (ms)', 'data delay (ms)',
+                'CPU (%)', 'CPU peak (%)', 'memory (MB)', 'packets hit / lost / dropped', 'errors'
               ]}
               rows={ranked.map(row => [
                 row.contestant,
@@ -159,9 +145,9 @@ const LabRunPage = () => {
           </section>
 
           <section className="stats-section">
-            <h2>Latency over the run</h2>
+            <h2>Delay over the run</h2>
             <label className="lab-picker">
-              <span>Contestant</span>
+              <span>Way</span>
               <select value={focus} onChange={event => setFocus(event.target.value)}>
                 {ranked.filter(row => row.latencyP50Ms !== null).map(row => (
                   <option key={row.contestant} value={row.contestant}>{row.contestant}</option>
@@ -169,12 +155,12 @@ const LabRunPage = () => {
               </select>
             </label>
             {timeline.length === 0
-              ? <p className="status-line">No latency samples for this contestant.</p>
+              ? <p className="status-line">Nothing measured for this way.</p>
               : (
                 <BarLineChart
                   slots={timeline}
-                  barLegend="latency per second"
-                  ariaLabel={`Latency of ${focus} over ${timeline.length} seconds`}
+                  barLegend="delay per second"
+                  ariaLabel={`Delay of ${focus} over ${timeline.length} seconds`}
                   unit=" ms"
                 />
               )}

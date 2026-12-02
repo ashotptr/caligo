@@ -50,8 +50,8 @@ const ScheduleTab = () => {
         </li>
         <li>
           {schedule.spotifyReady
-            ? 'Spotify keys are set, so "Artist - Album" lines can be looked up.'
-            : 'Spotify keys are not set, so only Spotify links in lists can be downloaded.'}
+            ? '"Artist - Album" lines can be looked up.'
+            : 'Only Spotify links in lists can be downloaded right now.'}
         </li>
         {schedule.newReleasesEnabled && schedule.lastScanAt && <li>Last new-release check: {when(schedule.lastScanAt)}.</li>}
       </ul>
@@ -69,7 +69,7 @@ const ScheduleTab = () => {
           Run now
         </button>
       </div>
-      <p className="hint">Run now lets that many list albums download during the next 6 hours. 0 cancels it.</p>
+      <p className="hint">Run now downloads that many albums from the lists soon. 0 cancels it.</p>
     </section>
   );
 };

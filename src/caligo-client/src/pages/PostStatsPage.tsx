@@ -107,7 +107,6 @@ const PostStatsPage = () => {
                 <p className="hint">
                   {funnel.claps.toLocaleString()} clap{funnel.claps === 1 ? '' : 's'} in total
                   {' · '}{(funnel.clapperRate * 100).toFixed(1)}% of visitors clapped
-                  {' · '}unique counts are approximate
                 </p>
               </>
             ) : (
