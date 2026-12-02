@@ -73,5 +73,68 @@ public class MachineLearningClient
         return ((int)response.StatusCode, await response.Content.ReadAsStringAsync(budget.Token));
     }
 
+    public async Task<IReadOnlyList<float[]>?> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken = default)
+    {
+        if (!IsConfigured || texts.Count == 0)
+        {
+            return null;
+        }
+
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        budget.CancelAfter(AdminBudget);
+
+        try
+        {
+            using var response = await _http.PostAsJsonAsync("embed/text", new { texts }, SnakeCase, budget.Token);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogInformation("Texts were not embedded ({Status})", (int)response.StatusCode);
+
+                return null;
+            }
+
+            var reply = await response.Content.ReadFromJsonAsync<EmbedReply>(SnakeCase, budget.Token);
+
+            return reply?.Vectors is { } vectors && vectors.Count == texts.Count ? vectors : null;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException or JsonException)
+        {
+            _logger.LogInformation("Texts were not embedded ({Reason})", exception.GetType().Name);
+
+            return null;
+        }
+    }
+
+    public async Task<IReadOnlyList<ArtistSummary>> ArtistSummariesAsync(CancellationToken cancellationToken = default)
+    {
+        if (!IsConfigured)
+        {
+            return Array.Empty<ArtistSummary>();
+        }
+
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        budget.CancelAfter(AdminBudget);
+
+        try
+        {
+            using var response = await _http.GetAsync("info/artists", budget.Token);
+
+            return response.IsSuccessStatusCode
+                ? await response.Content.ReadFromJsonAsync<List<ArtistSummary>>(budget.Token) ?? new List<ArtistSummary>()
+                : Array.Empty<ArtistSummary>();
+        }
+        catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException or JsonException)
+        {
+            _logger.LogInformation("Artist details were not read ({Reason})", exception.GetType().Name);
+
+            return Array.Empty<ArtistSummary>();
+        }
+    }
+
     private sealed record CommentScore(int CommentId, int ContentId, string Text);
+
+    private sealed record EmbedReply(int Dimensions, List<float[]> Vectors);
 }
+
+public record ArtistSummary(int ArtistId, string Name, string Summary);

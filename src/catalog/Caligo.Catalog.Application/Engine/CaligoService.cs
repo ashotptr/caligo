@@ -13,13 +13,16 @@ public partial class CaligoService
     private readonly ICatalogViewer _viewer;
     private readonly IMixtapeLookup _mixtape;
     private readonly IMusicSync _sync;
+    private readonly ISiteContext? _context;
 
-    public CaligoService(ICaligoEngine engine, ICatalogViewer viewer, IMixtapeLookup mixtape, IMusicSync sync)
+    public CaligoService(
+        ICaligoEngine engine, ICatalogViewer viewer, IMixtapeLookup mixtape, IMusicSync sync, ISiteContext? context = null)
     {
         _engine = engine;
         _viewer = viewer;
         _mixtape = mixtape;
         _sync = sync;
+        _context = context;
     }
 
     public async Task<Result<RadioQueueResult>> QueueAsync(
@@ -75,7 +78,8 @@ public partial class CaligoService
             return Result<AskAnswer>.Invalid("Send the session id this browser uses for the Omniscient AI.");
         }
 
-        var answer = await _engine.AskAsync(session, query, cancellationToken);
+        var context = _context is null ? null : await _context.ForQuestionAsync(query, cancellationToken);
+        var answer = await _engine.AskAsync(session, context is null ? query : $"{query}\n\n{context}", cancellationToken);
 
         return answer is null ? Result<AskAnswer>.Unavailable("Connection Failed") : Result<AskAnswer>.Ok(answer);
     }

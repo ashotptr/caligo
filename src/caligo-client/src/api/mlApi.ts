@@ -1,5 +1,5 @@
 import { caligoApi } from '../store/api';
-import type { AlbumAnalysis, FlaggedComment, MlMonitoring, SongAnalysis } from '../types';
+import type { AlbumAnalysis, FlaggedComment, MlMonitoring, MusicInfo, SongAnalysis } from '../types';
 
 export type CommentVerdict = 'spam' | 'toxic' | 'ok';
 
@@ -32,6 +32,14 @@ export const mlApi = caligoApi.injectEndpoints({
       query: folder => ({ url: '/api/ml/albums', params: { folder } }),
       transformResponse: response => camelize(response) as AlbumAnalysis,
       providesTags: (_result, _error, folder) => [albumTag(folder)]
+    }),
+
+    getArtistInfo: build.query<MusicInfo, number>({
+      query: id => `/api/ml/artists/${id}/info`
+    }),
+
+    getReleaseInfo: build.query<MusicInfo, { kind: 'album' | 'single'; id: number }>({
+      query: ({ kind, id }) => `/api/ml/releases/${kind}/${id}/info`
     }),
 
     getMlMonitoring: build.query<MlMonitoring, void>({
@@ -72,6 +80,8 @@ export const mlApi = caligoApi.injectEndpoints({
 export const {
   useGetSongAnalysisQuery,
   useGetAlbumAnalysisQuery,
+  useGetArtistInfoQuery,
+  useGetReleaseInfoQuery,
   useGetMlMonitoringQuery,
   useGetModerationQueueQuery,
   useLabelCommentMutation,

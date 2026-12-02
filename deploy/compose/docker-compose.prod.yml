@@ -116,6 +116,7 @@ services:
       ForwardedHeaders__KnownNetworks__0: "172.16.0.0/12"
       Catalog__CaligoPublicRoot: "/caligo/public_html"
       MachineLearning__BaseUrl: "http://caligo-ml:8080"
+      Meaning__VectorUrl: "http://caligo-vector:8080"
       Demo__PlanPath: /demo/plan.json
       Catalog__CaligoEngineUrl: "http://caligo:8080"
       Catalog__CaligoDataRoot: "/caligo/data"
@@ -290,6 +291,9 @@ services:
       ML_CATALOG_DATABASE_URL: "postgresql+psycopg://caligo:${POSTGRES_PASSWORD:?}@postgres:5432/caligodb"
       ML_MUSIC_ROOT: /music
       ML_SCHEDULE: ${ML_SCHEDULE:-on}
+      ML_SITE_URL: "https://caligo.${DOMAIN:?}"
+      ML_API_URL: "http://caligo-api:8080"
+      ML_NEWS_FEEDS: ${ML_NEWS_FEEDS:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://aspire-dashboard:18890"
       OTEL_SERVICE_NAME: caligo-ml
     volumes:
@@ -382,11 +386,56 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
+    volumes:
+      - ../../data/prod/radio-hls:/usr/share/nginx/radio-hls:ro
     networks:
       - default
       - caligo
     depends_on:
       - caligo-api
+
+  caligo-vector:
+    build:
+      context: ../..
+      dockerfile: src/caligo-vector/Dockerfile
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      Vector__Folder: /data/vector
+    volumes:
+      - ../../data/prod/vector:/data/vector
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+    pids_limit: 64
+    mem_limit: 256m
+    cpus: 0.5
+    networks:
+      - default
+
+  radio-hls:
+    build:
+      context: ../radio-hls
+    restart: unless-stopped
+    logging: *default-logging
+    volumes:
+      - ../../data/prod/radio-hls:/hls
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    pids_limit: 32
+    mem_limit: 128m
+    cpus: 0.5
+    networks:
+      - caligo
+    depends_on:
+      - relay
 
   caligo:
     build:

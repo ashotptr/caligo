@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Caligo.Api.Dtos;
+using Caligo.Api.Usage;
 using Caligo.Posts.Application.Claps;
 using Caligo.Posts.Application.Posts;
 
@@ -46,6 +47,7 @@ public class BlogPostsController : ApiControllerBase
     }
 
     [HttpGet("search")]
+    [RecordActivity(ActivityKinds.Search, OnlyWithQuery = "query")]
     public async Task<IActionResult> SearchBlogPosts(
         [FromQuery] string query,
         [FromQuery] int limit = PostService.DefaultPageSize,
@@ -54,6 +56,7 @@ public class BlogPostsController : ApiControllerBase
 
     [HttpPost]
     [Authorize(Roles = "Admin,Writer")]
+    [RecordActivity(ActivityKinds.Post)]
     public async Task<IActionResult> PostBlogPost(BlogPostDto blogPostDto, CancellationToken cancellationToken)
     {
         if (!ModelState.IsValid)

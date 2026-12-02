@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Caligo.Api.Catalog;
 using Caligo.Api.Dtos;
 using Caligo.Api.MachineLearning;
+using Caligo.Api.Usage;
 using Caligo.Catalog.Application.Activity;
 using Caligo.Catalog.Application.Contents;
 
@@ -12,6 +13,7 @@ namespace Caligo.Api.Controllers;
 [Route("api/content")]
 [ApiController]
 [RequireCatalog]
+[ConditionalGet]
 [EnableRateLimiting("reads")]
 public class ContentController : ApiControllerBase
 {
@@ -29,6 +31,7 @@ public class ContentController : ApiControllerBase
     }
 
     [HttpGet]
+    [RecordActivity(ActivityKinds.Search, OnlyWithQuery = "query")]
     public async Task<IActionResult> GetPage(
         [FromQuery] string? kind,
         [FromQuery] int? genreId,
@@ -56,6 +59,7 @@ public class ContentController : ApiControllerBase
 
     [HttpPost("{id:int}/comments")]
     [Authorize]
+    [RecordActivity(ActivityKinds.Comment, Subject = "id")]
     public async Task<IActionResult> AddComment(int id, CommentRequest request, CancellationToken cancellationToken)
     {
         var result = await _activity.AddCommentAsync(id, request.Comment, CurrentCaller(), cancellationToken);
@@ -75,6 +79,7 @@ public class ContentController : ApiControllerBase
 
     [HttpPut("{id:int}/interaction")]
     [Authorize]
+    [RecordActivity(ActivityKinds.Rating, Subject = "id")]
     public async Task<IActionResult> SetInteraction(int id, InteractionRequest request, CancellationToken cancellationToken) =>
         Respond(await _activity.SetInteractionAsync(
             id, new SetInteractionCommand(request.Liked, request.Rating), CurrentCaller(), cancellationToken));

@@ -1,6 +1,8 @@
 import { Link, useParams } from 'react-router-dom';
 import { useGetArtistQuery } from '../api/catalogApi';
+import { useGetArtistInfoQuery } from '../api/mlApi';
 import { catalogError, formatDay, statusOf } from '../catalog';
+import AboutBlock from '../components/AboutBlock';
 import AlbumGrid from '../components/AlbumGrid';
 import DetailHeader from '../components/DetailHeader';
 import TrackList from '../components/TrackList';
@@ -10,6 +12,7 @@ const ArtistDetailPage = () => {
   const { id = '' } = useParams<{ id: string }>();
 
   const { currentData: artist, error: loadError } = useGetArtistQuery(id);
+  const { currentData: info } = useGetArtistInfoQuery(Number(id), { skip: !artist });
   const error = loadError
     ? statusOf(loadError) === 404 ? 'This artist is not in the Thesaurarium.' : catalogError(loadError, 'Could not load the artist.')
     : null;
@@ -45,6 +48,8 @@ const ArtistDetailPage = () => {
       </DetailHeader>
 
       {artist.biography && <p className="content-description">{artist.biography}</p>}
+
+      <AboutBlock info={info} showSummary={!artist.biography} />
 
       {artist.albums.length > 0 && (
         <section className="catalog-section">

@@ -8,30 +8,22 @@ from datetime import UTC, datetime, timedelta
 
 import numpy as np
 from sqlalchemy import delete, insert, select, text, update
-from sqlalchemy.dialects.postgresql import insert as postgres_insert
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from caligo_ml.datasets import MOODS
 from caligo_ml.evaluation import category_psi, drift_status, psi, reference_bins
 from caligo_ml.features import audio, covers
-from caligo_ml.service import scoring, telemetry
-from caligo_ml.service.store import albums, comments, drift, job_runs, predictions, problems, songs
+from caligo_ml.service import gather, scoring, telemetry
+from caligo_ml.service.store import albums, comments, drift, job_runs, predictions, problems, songs, upsert
 
 log = logging.getLogger("caligo-ml")
 SONGS_PER_RUN = 50
-INTERVALS = {"score_songs": 3600, "album_palettes": 6 * 3600, "moderate_backlog": 600, "drift_report": 24 * 3600}
+INTERVALS = {"score_songs": 3600, "album_palettes": 6 * 3600, "moderate_backlog": 600, "drift_report": 24 * 3600,
+             "gather_info": 1800, "gather_news": 3600}
 MINIMUM_SONGS_FOR_DRIFT = 30
 
 
 def now():
     return datetime.now(UTC)
-
-
-def upsert(connection, table, values, keys):
-    build = postgres_insert if connection.dialect.name == "postgresql" else sqlite_insert
-    statement = build(table).values(values)
-    changed = {column: statement.excluded[column] for column in values if column not in keys}
-    connection.execute(statement.on_conflict_do_update(index_elements=keys, set_=changed))
 
 
 @contextmanager
@@ -378,7 +370,7 @@ def drift_report(state):
 
 
 JOBS = {"score_songs": score_songs, "album_palettes": album_palettes, "moderate_backlog": moderate_backlog,
-        "drift_report": drift_report}
+        "drift_report": drift_report, "gather_info": gather.gather_info, "gather_news": gather.gather_news}
 
 
 def run(state, name):

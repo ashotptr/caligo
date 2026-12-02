@@ -9,6 +9,7 @@ import {
   useLazyRunSavedQueryQuery
 } from '../api/insightsApi';
 import { catalogError } from '../catalog';
+import ActivitySection from '../components/ActivitySection';
 import DataTable from '../components/DataTable';
 import MlPanels from '../components/MlPanels';
 import ModerationQueue from '../components/ModerationQueue';
@@ -142,6 +143,8 @@ const InsightsPage = () => {
           />
         )}
       </section>
+
+      <ActivitySection />
 
       <section className="stats-section">
         <h2>Music library</h2>

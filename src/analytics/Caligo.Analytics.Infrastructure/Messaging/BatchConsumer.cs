@@ -28,6 +28,8 @@ namespace Caligo.Analytics.Infrastructure.Messaging
 
         public string PlaybackGroup { get; set; } = "analytics-playback";
 
+        public string ActivityGroup { get; set; } = "analytics-activity";
+
         public int BatchSize { get; set; } = 200;
 
         public TimeSpan BatchLinger { get; set; } = TimeSpan.FromSeconds(2);

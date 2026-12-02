@@ -5,7 +5,9 @@ import { usePlayer } from '../contexts/PlayerContext';
 import { useAuth, useToast } from '../store/hooks';
 import { THESAURARIUM, inThesaurarium } from '../thesaurarium';
 
-type Scope = 'posts' | 'thesaurarium';
+type Scope = 'posts' | 'thesaurarium' | 'meaning';
+
+const MEANING = '/search';
 
 const LIVE_SEARCH_MS = 250;
 const SEARCHABLE = ['', '/titles', '/series', '/artists', '/collections'].map(section => `${THESAURARIUM}${section}`);
@@ -19,19 +21,21 @@ const TopBar = ({ onMenu }: { onMenu: () => void }) => {
   const [params, setParams] = useSearchParams();
 
   const inside = inThesaurarium(location.pathname);
+  const meaning = location.pathname === MEANING;
   const searchable = SEARCHABLE.includes(location.pathname);
   const onGrid = location.pathname === THESAURARIUM;
-  const current = location.pathname === '/' ? params.get('q') ?? '' : searchable ? params.get('query') ?? '' : '';
+  const current = location.pathname === '/' || meaning ? params.get('q') ?? '' : searchable ? params.get('query') ?? '' : '';
   const artistId = onGrid ? params.get('artistId') ?? '' : '';
+  const home: Scope = inside ? 'thesaurarium' : meaning ? 'meaning' : 'posts';
 
-  const [scope, setScope] = useState<Scope>(inside ? 'thesaurarium' : 'posts');
+  const [scope, setScope] = useState<Scope>(home);
   const [text, setText] = useState(current);
   const { data: artists = [] } = useGetReleaseArtistsQuery(undefined, { skip: !onGrid });
   const typing = useRef<number | undefined>(undefined);
 
   useEffect(() => {
-    setScope(inside ? 'thesaurarium' : 'posts');
-  }, [inside]);
+    setScope(home);
+  }, [home]);
 
   useEffect(() => {
     setText(current);
@@ -72,7 +76,9 @@ const TopBar = ({ onMenu }: { onMenu: () => void }) => {
 
     const term = text.trim();
 
-    if (scope === 'thesaurarium') {
+    if (scope === 'meaning') {
+      navigate(term ? `${MEANING}?q=${encodeURIComponent(term)}` : MEANING);
+    } else if (scope === 'thesaurarium') {
       if (searchable) {
         filter({ query: term });
       } else {
@@ -103,6 +109,7 @@ const TopBar = ({ onMenu }: { onMenu: () => void }) => {
         >
           <option value="posts">Posts</option>
           <option value="thesaurarium">Thesaurarium</option>
+          <option value="meaning">By meaning</option>
         </select>
         {onGrid && scope === 'thesaurarium' && (
           <select

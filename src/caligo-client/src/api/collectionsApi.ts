@@ -1,5 +1,5 @@
 import { caligoApi } from '../store/api';
-import type { AddTitlesResult, CollectionDetail, CollectionSummary } from '../types';
+import type { AddTitlesResult, CollectionDetail, CollectionSummary, SharedCollection } from '../types';
 
 export const collectionsApi = caligoApi.injectEndpoints({
   endpoints: build => ({
@@ -56,6 +56,20 @@ export const collectionsApi = caligoApi.injectEndpoints({
         }
       },
       invalidatesTags: (_result, error) => (error ? [] : ['Collections'])
+    }),
+
+    shareCollection: build.mutation<{ token: string }, number>({
+      query: collectionId => ({ url: `/api/collections/${collectionId}/share`, method: 'POST' }),
+      invalidatesTags: (_result, error, collectionId) => (error ? [] : [{ type: 'Collection', id: String(collectionId) }])
+    }),
+
+    unshareCollection: build.mutation<void, number>({
+      query: collectionId => ({ url: `/api/collections/${collectionId}/share`, method: 'DELETE' }),
+      invalidatesTags: (_result, error, collectionId) => (error ? [] : [{ type: 'Collection', id: String(collectionId) }])
+    }),
+
+    getSharedCollection: build.query<SharedCollection, string>({
+      query: token => `/api/shared/${encodeURIComponent(token)}`
     })
   })
 });
@@ -67,5 +81,8 @@ export const {
   useRenameCollectionMutation,
   useDeleteCollectionMutation,
   useAddTitlesMutation,
-  useRemoveTitleMutation
+  useRemoveTitleMutation,
+  useShareCollectionMutation,
+  useUnshareCollectionMutation,
+  useGetSharedCollectionQuery
 } = collectionsApi;

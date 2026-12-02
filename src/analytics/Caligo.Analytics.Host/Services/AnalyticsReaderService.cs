@@ -12,6 +12,7 @@ using IRadioStore = Caligo.Analytics.Core.Radio.IRadioStore;
 using IPlaybackStore = Caligo.Analytics.Core.Playback.IPlaybackStore;
 using ILabStore = Caligo.Analytics.Core.Lab.ILabStore;
 using CoreLabRun = Caligo.Analytics.Core.Lab.LabRunSummary;
+using IActivityStore = Caligo.Analytics.Core.Usage.IActivityStore;
 
 namespace Caligo.Analytics.Host.Services;
 
@@ -21,6 +22,8 @@ public class AnalyticsReaderService : AnalyticsReader.AnalyticsReaderBase
     private const int MaxRadioPlays = 100;
     private const int MaxPlaybackTitles = 100;
     private const int MaxLabRuns = 200;
+    private const int MaxActivityDays = 90;
+    private const int MaxActivityItems = 200;
 
     private static readonly TimeSpan MaxMinuteSeries = TimeSpan.FromDays(1);
     private static readonly TimeSpan MaxHourSeries = TimeSpan.FromDays(31);
@@ -32,6 +35,7 @@ public class AnalyticsReaderService : AnalyticsReader.AnalyticsReaderBase
     private readonly IRadioStore _radio;
     private readonly IPlaybackStore _playback;
     private readonly ILabStore _lab;
+    private readonly IActivityStore _activity;
     private readonly IConfiguration _configuration;
     private readonly ILogger<AnalyticsReaderService> _logger;
 
@@ -42,6 +46,7 @@ public class AnalyticsReaderService : AnalyticsReader.AnalyticsReaderBase
         IRadioStore radio,
         IPlaybackStore playback,
         ILabStore lab,
+        IActivityStore activity,
         IConfiguration configuration,
         ILogger<AnalyticsReaderService> logger)
     {
@@ -51,8 +56,43 @@ public class AnalyticsReaderService : AnalyticsReader.AnalyticsReaderBase
         _radio = radio;
         _playback = playback;
         _lab = lab;
+        _activity = activity;
         _configuration = configuration;
         _logger = logger;
+    }
+
+    public override async Task<ActivityReport> GetActivity(GetActivityRequest request, ServerCallContext context)
+    {
+        var days = Math.Clamp(request.Days == 0 ? 7 : request.Days, 1, MaxActivityDays);
+        var reply = new ActivityReport { Enabled = _activity.IsConfigured, Days = days };
+
+        if (!_activity.IsConfigured)
+        {
+            return reply;
+        }
+
+        var report = await _activity.ReportAsync(
+            days,
+            Math.Clamp(request.Latest == 0 ? 50 : request.Latest, 1, MaxActivityItems),
+            Math.Clamp(request.People == 0 ? 10 : request.People, 1, MaxActivityItems),
+            context.CancellationToken);
+
+        reply.Daily.AddRange(report.Daily.Select(count => new ActivityCount
+        {
+            Day = count.Day.ToString("yyyy-MM-dd"),
+            Kind = count.Kind,
+            Count = count.Count
+        }));
+        reply.Latest.AddRange(report.Latest.Select(item => new ActivityItem
+        {
+            OccurredAt = Timestamp.FromDateTime(DateTime.SpecifyKind(item.OccurredAt, DateTimeKind.Utc)),
+            Kind = item.Kind,
+            UserId = item.UserId,
+            Subject = item.Subject
+        }));
+        reply.People.AddRange(report.People.Select(person => new ActiveUser { UserId = person.UserId, Actions = person.Actions }));
+
+        return reply;
     }
 
     public override async Task<RadioPlays> GetRadioPlays(GetRadioPlaysRequest request, ServerCallContext context)

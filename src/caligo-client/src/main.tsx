@@ -29,3 +29,11 @@ createRoot(document.getElementById('root')!).render(
     {googleClientId ? <GoogleOAuthProvider clientId={googleClientId}>{app}</GoogleOAuthProvider> : app}
   </StrictMode>
 );
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  const build = new URL(import.meta.url).pathname.split('/').pop() ?? 'app';
+
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register(`/sw.js?v=${encodeURIComponent(build)}`).catch(() => undefined);
+  });
+}

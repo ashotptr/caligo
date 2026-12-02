@@ -15,6 +15,10 @@ class Settings:
     music_root: Path | None
     catalog_url: str | None
     schedule: bool
+    encoder: Path = Path("/app/encoder")
+    site_url: str | None = None
+    api_url: str | None = None
+    news_feeds: tuple[str, ...] = ()
 
     @classmethod
     def from_env(cls):
@@ -24,4 +28,8 @@ class Settings:
             music_root=optional_path("ML_MUSIC_ROOT"),
             catalog_url=os.getenv("ML_CATALOG_DATABASE_URL") or None,
             schedule=os.getenv("ML_SCHEDULE", "on") == "on",
+            encoder=Path(os.getenv("ML_ENCODER_DIR", "/app/encoder")),
+            site_url=(os.getenv("ML_SITE_URL") or "").rstrip("/") or None,
+            api_url=(os.getenv("ML_API_URL") or "").rstrip("/") or None,
+            news_feeds=tuple(url.strip() for url in os.getenv("ML_NEWS_FEEDS", "").split(",") if url.strip()),
         )

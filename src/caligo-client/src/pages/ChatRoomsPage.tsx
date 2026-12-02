@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Modal from '../components/Modal';
+import RadioVisualizer from '../components/RadioVisualizer';
 import { useAuth } from '../store/hooks';
 import { XmppChat, roomName } from '../chat/xmpp';
 import type { XmppStatus } from '../chat/xmpp';
@@ -161,6 +162,8 @@ const ChatRoomsPage = () => {
             )
           )}
         </div>
+
+        <RadioVisualizer />
 
         <div className="chat-input-bar">
           <input

@@ -6,6 +6,9 @@ RUN pip install --no-cache-dir -r requirements-train.txt
 COPY requirements-serve.txt ./
 RUN pip install --no-cache-dir -r requirements-serve.txt
 RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* && pip uninstall -y pip
+COPY caligo_ml/deep/encoder_fetch.py /tmp/encoder_fetch.py
+RUN python /tmp/encoder_fetch.py /app/encoder && rm /tmp/encoder_fetch.py
+
 COPY caligo_ml/ caligo_ml/
 RUN useradd --create-home --uid 10001 app
 USER app

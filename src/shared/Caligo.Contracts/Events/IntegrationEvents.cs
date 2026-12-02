@@ -69,6 +69,19 @@ public sealed record PostDeletedEvent : PostEvent
     public override string EventType => "post.deleted";
 }
 
+public sealed record SiteActivityEvent : IntegrationEvent
+{
+    public override string EventType => "site.activity";
+
+    public override string PartitionKey => string.IsNullOrEmpty(UserId) ? Kind : UserId;
+
+    public string Kind { get; init; } = string.Empty;
+
+    public string? UserId { get; init; }
+
+    public string? Subject { get; init; }
+}
+
 public sealed record PlaybackEvent : IntegrationEvent
 {
     public override string EventType => "playback.event";

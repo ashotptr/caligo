@@ -13,13 +13,64 @@ from sqlalchemy import (
     String,
     Table,
     Text,
+    UniqueConstraint,
     create_engine,
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import make_url
 
 metadata = MetaData()
+
+
+def upsert(connection, table, values, keys):
+    build = postgres_insert if connection.dialect.name == "postgresql" else sqlite_insert
+    statement = build(table).values(values)
+    changed = {column: statement.excluded[column] for column in values if column not in keys}
+    connection.execute(statement.on_conflict_do_update(index_elements=keys, set_=changed))
+
+
+artist_info = Table(
+    "artist_info", metadata,
+    Column("artist_id", Integer, primary_key=True, autoincrement=False),
+    Column("name", String(255), nullable=False),
+    Column("mbid", String(36)),
+    Column("summary", Text),
+    Column("source_name", String(64)),
+    Column("source_url", String(512)),
+    Column("checked_at", DateTime(timezone=True), nullable=False),
+)
+
+release_info = Table(
+    "release_info", metadata,
+    Column("release_key", String(32), primary_key=True),
+    Column("title", String(255), nullable=False),
+    Column("mbid", String(36)),
+    Column("summary", Text),
+    Column("source_name", String(64)),
+    Column("source_url", String(512)),
+    Column("checked_at", DateTime(timezone=True), nullable=False),
+)
+
+news_checks = Table(
+    "news_check", metadata,
+    Column("artist_id", Integer, primary_key=True, autoincrement=False),
+    Column("checked_at", DateTime(timezone=True), nullable=False),
+)
+
+artist_news = Table(
+    "artist_news", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("artist_id", Integer, nullable=False, index=True),
+    Column("title", String(300), nullable=False),
+    Column("link", String(1000), nullable=False),
+    Column("published_at", DateTime(timezone=True)),
+    Column("source", String(200), nullable=False),
+    Column("found_at", DateTime(timezone=True), nullable=False),
+    UniqueConstraint("artist_id", "link", name="artist_news_artist_link"),
+)
 
 predictions = Table(
     "prediction_log", metadata,

@@ -21,6 +21,8 @@ import ArtistDetailPage from './pages/ArtistDetailPage';
 import ReleasePage from './pages/ReleasePage';
 import CollectionsPage from './pages/CollectionsPage';
 import CollectionPage from './pages/CollectionPage';
+import SharedCollectionPage from './pages/SharedCollectionPage';
+import MeaningSearchPage from './pages/MeaningSearchPage';
 import StreamingProfilePage from './pages/StreamingProfilePage';
 import InsightsPage from './pages/InsightsPage';
 import LabRunPage from './pages/LabRunPage';
@@ -101,6 +103,8 @@ const App = () => {
             <Route path="/listen" element={<RadioPage />} />
             <Route path="/chat-rooms" element={<ChatRoomsPage />} />
             <Route path="/omniscient" element={<OmniscientPage />} />
+            <Route path="/shared/:token" element={<SharedCollectionPage />} />
+            <Route path="/search" element={<MeaningSearchPage />} />
 
             <Route element={<ProtectedRoute />}>
               <Route path={COLLECTIONS} element={<CollectionsPage />} />

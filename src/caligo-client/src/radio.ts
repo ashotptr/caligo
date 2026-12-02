@@ -1,3 +1,6 @@
+import { tapElement } from './radio/tap';
+import type { ElementTap } from './radio/tap';
+
 export type RadioState = 'off' | 'starting' | 'playing' | 'buffering' | 'retrying';
 
 export type RadioPath = 'moq' | 'opus' | 'relay' | 'direct';
@@ -72,6 +75,7 @@ const MAX_RETRY_MS = 15000;
 
 export class RadioEngine {
   private audio: HTMLAudioElement | null = null;
+  private tap: ElementTap | null = null;
   private events: EventSource | null = null;
   private eventsUrl = '';
   private wanted = false;
@@ -116,6 +120,7 @@ export class RadioEngine {
       this.audio.addEventListener('playing', () => this.progressed());
     }
 
+    this.tap ??= tapElement(this.audio);
     this.onState('starting');
     this.connect();
 
@@ -139,6 +144,9 @@ export class RadioEngine {
       this.audio.removeAttribute('src');
       this.audio.load();
     }
+
+    this.tap?.close();
+    this.tap = null;
 
     this.onNow(null);
     this.onState('off');

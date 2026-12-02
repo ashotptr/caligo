@@ -2,10 +2,11 @@ import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useGetReleaseQuery } from '../api/catalogApi';
-import { useGetAlbumAnalysisQuery } from '../api/mlApi';
+import { useGetAlbumAnalysisQuery, useGetReleaseInfoQuery } from '../api/mlApi';
 import { apiError } from '../api/errors';
 import { useGetPendingQuery, usePublishMusicMutation } from '../api/musicApi';
 import { catalogError, formatDay, formatDuration, statusOf } from '../catalog';
+import AboutBlock from '../components/AboutBlock';
 import BackLink from '../components/BackLink';
 import DetailHeader from '../components/DetailHeader';
 import RemoveReleaseDialog from '../components/RemoveReleaseDialog';
@@ -27,6 +28,7 @@ const ReleasePage = ({ kind }: { kind: 'album' | 'single' }) => {
   const { currentData: release, error: loadError } = useGetReleaseQuery({ kind, id });
   const folder = mixtapeFolder(release?.coverUri) ?? mixtapeFolder(release?.tracks.find(track => track.audioUri)?.audioUri);
   const { currentData: sound } = useGetAlbumAnalysisQuery(folder ?? '', { skip: !folder });
+  const { currentData: info } = useGetReleaseInfoQuery({ kind, id: Number(id) }, { skip: !release });
   const error = loadError
     ? statusOf(loadError) === 404 ? `This ${kind} is not in the Thesaurarium.` : catalogError(loadError, `Could not load the ${kind}.`)
     : null;
@@ -83,6 +85,8 @@ const ReleasePage = ({ kind }: { kind: 'album' | 'single' }) => {
       </DetailHeader>
 
       {release.description && <p className="content-description">{release.description}</p>}
+
+      <AboutBlock info={info} showSummary={!release.description} />
 
       {waiting && (
         <div className="unpublished-note">

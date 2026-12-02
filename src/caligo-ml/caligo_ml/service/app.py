@@ -6,18 +6,30 @@ from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Path, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, insert, select, text, update
 
 from caligo_ml.datasets import GENRES
+from caligo_ml.deep.encoder import TextEncoder
 from caligo_ml.features.audio import columns
 from caligo_ml.service import jobs, scoring, telemetry
 from caligo_ml.service.library import private_folder, private_path, song_key, song_uri
 from caligo_ml.service.state import State
-from caligo_ml.service.store import albums, comments, drift, job_runs, predictions, problems, songs
+from caligo_ml.service.store import (
+    albums,
+    artist_info,
+    artist_news,
+    comments,
+    drift,
+    job_runs,
+    predictions,
+    problems,
+    release_info,
+    songs,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger("caligo-ml")
@@ -56,10 +68,15 @@ class GenreLabel(BaseModel):
     genre: Literal[tuple(GENRES)]
 
 
+class Texts(BaseModel):
+    texts: list[Annotated[str, Field(min_length=1, max_length=4000)]] = Field(min_length=1, max_length=64)
+
+
 @asynccontextmanager
 async def lifespan(app):
     state = State.from_env()
     app.state.ml = state
+    app.state.encoder = TextEncoder(state.settings.encoder)
     scheduler = asyncio.create_task(jobs.schedule(state)) if state.settings.schedule else None
     log.info("loaded models %s", state.champions.versions())
     yield
@@ -133,6 +150,15 @@ def predict_moderation(body: Comments, request: Request):
         scoring.log(connection, state.champions, scoring.TEXT_TASKS, scoring.profiles("text", texts), results,
                     request.headers.get("x-caligo-source", "online")[:16], [None] * len(texts), started)
     return {"models": state.champions.versions(scoring.TEXT_TASKS), "comments": results}
+
+
+@app.post("/embed/text")
+def embed_text(body: Texts, request: Request):
+    encoder = request.app.state.encoder
+    if not encoder.installed:
+        raise HTTPException(503, "The text encoder is not installed.")
+    vectors = encoder.embed(body.texts)
+    return {"model": encoder.name, "dimensions": int(vectors.shape[1]), "vectors": vectors.round(6).tolist()}
 
 
 @app.post("/predict/song")
@@ -220,6 +246,45 @@ def album(request: Request, folder: str = Query(min_length=1, max_length=255)):
         raise HTTPException(404, "Nothing is known about this album.")
     return {"folder": folder, "colors": palette["colors"] if palette else [],
             "accent": palette["accent"] if palette else None, "songs": [song_view(row) for row in tracks]}
+
+
+def source_view(row):
+    return {"summary": row["summary"], "sourceName": row["source_name"], "sourceUrl": row["source_url"]}
+
+
+@app.get("/artists/{artist_id}/info")
+def artist_details(request: Request, artist_id: Annotated[int, Path(ge=1, le=999_999_999)]):
+    with ml(request).engine.connect() as connection:
+        info = connection.execute(select(artist_info).where(artist_info.c.artist_id == artist_id)).mappings().first()
+        news = connection.execute(
+            select(artist_news).where(artist_news.c.artist_id == artist_id)
+            .order_by(artist_news.c.published_at.desc().nullslast(), artist_news.c.id.desc()).limit(5)).mappings().all()
+    if (info is None or not info["summary"]) and not news:
+        raise HTTPException(404, "Nothing is known about this artist yet.")
+    about = source_view(info) if info is not None and info["summary"] else {"summary": None, "sourceName": None,
+                                                                              "sourceUrl": None}
+    return {**about, "news": [{"title": row["title"], "link": row["link"], "source": row["source"],
+                               "publishedAt": row["published_at"].isoformat() if row["published_at"] else None}
+                              for row in news]}
+
+
+@app.get("/releases/{kind}/{release_id}/info")
+def release_details(request: Request, kind: Literal["album", "single"],
+                    release_id: Annotated[int, Path(ge=1, le=999_999_999)]):
+    with ml(request).engine.connect() as connection:
+        info = connection.execute(
+            select(release_info).where(release_info.c.release_key == f"{kind}:{release_id}")).mappings().first()
+    if info is None or not info["summary"]:
+        raise HTTPException(404, "Nothing is known about this release yet.")
+    return source_view(info)
+
+
+@app.get("/info/artists")
+def artist_summaries(request: Request):
+    with ml(request).engine.connect() as connection:
+        rows = connection.execute(select(artist_info).where(artist_info.c.summary.is_not(None))
+                                  .order_by(artist_info.c.artist_id)).mappings().all()
+    return [{"artistId": row["artist_id"], "name": row["name"], "summary": row["summary"]} for row in rows]
 
 
 @app.get("/monitoring")

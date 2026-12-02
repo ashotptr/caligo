@@ -67,6 +67,7 @@ namespace Caligo.Catalog.Infrastructure.Persistence
 
         public DbSet<Collection> Collections => Set<Collection>();
         public DbSet<CollectionTitle> CollectionTitles => Set<CollectionTitle>();
+        public DbSet<CollectionShare> CollectionShares => Set<CollectionShare>();
         public DbSet<MusicRemoval> MusicRemovals => Set<MusicRemoval>();
         public DbSet<MusicRemovalItem> MusicRemovalItems => Set<MusicRemovalItem>();
         public DbSet<MusicRequest> MusicRequests => Set<MusicRequest>();
@@ -204,6 +205,11 @@ namespace Caligo.Catalog.Infrastructure.Persistence
             {
                 title.ToTable("collectiontitle").HasKey(e => new { e.CollectionId, e.ContentId });
                 title.Property(e => e.AddedAt).HasColumnType(Timestamp);
+            });
+            model.Entity<CollectionShare>(share =>
+            {
+                share.ToTable("collectionshare").HasKey(e => e.CollectionId);
+                share.Property(e => e.SharedAt).HasColumnType(Timestamp);
             });
 
             model.Entity<MusicRemoval>(removal =>

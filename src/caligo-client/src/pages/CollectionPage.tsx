@@ -1,12 +1,15 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   useDeleteCollectionMutation,
   useGetCollectionQuery,
   useRemoveTitleMutation,
-  useRenameCollectionMutation
+  useRenameCollectionMutation,
+  useShareCollectionMutation,
+  useUnshareCollectionMutation
 } from '../api/collectionsApi';
 import { catalogError, statusOf } from '../catalog';
+import { SHARED, collectionRows, sharedLink } from '../collections';
 import BackLink from '../components/BackLink';
 import DetailHeader from '../components/DetailHeader';
 import TrackList from '../components/TrackList';
@@ -23,6 +26,8 @@ const CollectionPage = () => {
   const [renameCollection] = useRenameCollectionMutation();
   const [deleteCollection] = useDeleteCollectionMutation();
   const [removeTitleCall] = useRemoveTitleMutation();
+  const [shareCollection, { isLoading: sharing }] = useShareCollectionMutation();
+  const [unshareCollection] = useUnshareCollectionMutation();
 
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState('');
@@ -45,18 +50,34 @@ const CollectionPage = () => {
     return <p className="status-line">Loading...</p>;
   }
 
-  const rows: TrackRow[] = collection.titles.map(title => ({
-    contentId: title.contentId,
-    songId: 0,
-    title: title.title,
-    duration: title.duration,
-    discNumber: null,
-    trackNumber: null,
-    audioUri: title.audioUri,
-    artists: title.artists,
-    kind: title.kind,
-    coverUri: title.coverUri
-  }));
+  const rows = collectionRows(collection.titles);
+  const token = collection.shareToken ?? null;
+
+  const share = async () => {
+    try {
+      await shareCollection(collection.collectionId).unwrap();
+    } catch (err) {
+      toast(catalogError(err, 'Could not share the collection.'));
+    }
+  };
+
+  const unshare = async () => {
+    try {
+      await unshareCollection(collection.collectionId).unwrap();
+      toast('Sharing stopped');
+    } catch (err) {
+      toast(catalogError(err, 'Could not stop sharing.'));
+    }
+  };
+
+  const copyLink = async (link: string) => {
+    try {
+      await navigator.clipboard.writeText(link);
+      toast('Link copied');
+    } catch {
+      toast(link);
+    }
+  };
 
   const rename = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -138,8 +159,24 @@ const CollectionPage = () => {
             Rename
           </button>
           {' · '}
+          {!token && (
+            <>
+              <button type="button" className="link-button" onClick={share} disabled={sharing}>Share</button>
+              {' · '}
+            </>
+          )}
           <button type="button" className="link-button danger" onClick={remove}>Delete</button>
         </p>
+
+        {token && (
+          <p className="post-meta collection-share">
+            Anyone with this link can see it: <Link to={`${SHARED}/${token}`}>{sharedLink(token)}</Link>
+            {' · '}
+            <button type="button" className="link-button" onClick={() => copyLink(sharedLink(token))}>Copy link</button>
+            {' · '}
+            <button type="button" className="link-button" onClick={unshare}>Stop sharing</button>
+          </p>
+        )}
       </DetailHeader>
 
       <section className="catalog-section">

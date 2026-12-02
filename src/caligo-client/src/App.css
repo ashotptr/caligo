@@ -476,9 +476,9 @@ a.tag:hover {
 }
 
 .badge-scheduled {
-  color: var(--waiting);
-  border-color: rgba(255, 152, 0, 0.5);
-  background-color: rgba(255, 152, 0, 0.08);
+  color: var(--text-main);
+  border-style: dashed;
+  border-color: var(--text-muted);
 }
 
 .badge-expired {
@@ -1039,9 +1039,9 @@ a.tag:hover {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--live);
-  border: 1px solid rgba(76, 175, 80, 0.5);
-  background-color: rgba(76, 175, 80, 0.08);
+  color: var(--accent);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  background-color: rgba(255, 255, 255, 0.06);
   border-radius: 3px;
   animation: pulse-opacity 2s ease-in-out infinite;
 }
@@ -1169,7 +1169,8 @@ a.tag:hover {
 
 .series-line {
   fill: none;
-  stroke: var(--waiting);
+  stroke: var(--accent);
+  stroke-dasharray: 4 3;
   stroke-width: 1.5;
   stroke-linejoin: round;
   pointer-events: none;
@@ -1199,7 +1200,7 @@ a.tag:hover {
 .legend-swatch.legend-claps {
   width: 14px;
   height: 2px;
-  background: var(--waiting);
+  background: repeating-linear-gradient(90deg, var(--accent) 0 4px, transparent 4px 7px);
   vertical-align: 3px;
 }
 
@@ -1967,9 +1968,9 @@ a.tag:hover {
 }
 
 .live-chip.live {
-  border-color: rgba(76, 175, 80, 0.5);
-  color: var(--live);
-  background-color: rgba(76, 175, 80, 0.08);
+  border-color: rgba(255, 255, 255, 0.5);
+  color: var(--accent);
+  background-color: rgba(255, 255, 255, 0.06);
 }
 
 .live-chip.live .live-dot {
@@ -1977,15 +1978,10 @@ a.tag:hover {
   box-shadow: 0 0 6px currentColor;
 }
 
-.live-chip.waiting {
-  border-color: rgba(255, 152, 0, 0.5);
-  color: var(--waiting);
-  background-color: rgba(255, 152, 0, 0.08);
-}
-
 .live-chip.waiting .live-dot {
   opacity: 1;
-  box-shadow: 0 0 6px var(--waiting);
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1px currentColor;
   animation: pulse-opacity 2s infinite;
 }
 
@@ -2087,7 +2083,7 @@ a.tag:hover {
 .way-status {
   font-family: var(--mono);
   font-size: 12px;
-  color: var(--live);
+  color: var(--text-main);
   white-space: nowrap;
 }
 
@@ -2338,7 +2334,7 @@ a.tag:hover {
 }
 
 .ingest-status.success {
-  color: var(--live);
+  color: var(--accent);
 }
 
 .ingest-status.error {
@@ -2663,22 +2659,22 @@ a.tag:hover {
 
 .btn-live-control.waiting,
 .btn-live-control.waiting:disabled {
-  border-color: rgba(255, 152, 0, 0.5);
-  color: var(--waiting);
-  background-color: rgba(255, 152, 0, 0.08);
+  border-color: var(--border);
+  color: var(--text-muted);
 }
 
 .btn-live-control.waiting .live-dot {
   opacity: 1;
-  box-shadow: 0 0 6px var(--waiting);
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1px currentColor;
   animation: pulse-opacity 2s infinite;
 }
 
 .btn-live-control.live,
 .btn-live-control.live:disabled {
-  border-color: rgba(76, 175, 80, 0.5);
-  color: var(--live);
-  background-color: rgba(76, 175, 80, 0.08);
+  border-color: rgba(255, 255, 255, 0.5);
+  color: var(--accent);
+  background-color: rgba(255, 255, 255, 0.06);
 }
 
 .btn-live-control.live .live-dot {
@@ -2717,8 +2713,13 @@ a.tag:hover {
   min-width: 12rem;
 }
 
-.collection-tools .link-button {
+.collection-tools .link-button,
+.collection-share .link-button {
   font-size: 13px;
+}
+
+.collection-share a {
+  overflow-wrap: anywhere;
 }
 
 .password-label {
@@ -2850,7 +2851,7 @@ a.tag:hover {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-height: calc(100dvh - var(--footer-height) - 280px);
+  max-height: calc(100dvh - var(--footer-height) - 304px);
   overflow-y: auto;
   margin-bottom: 20px;
   padding-right: 10px;
@@ -2893,7 +2894,7 @@ a.tag:hover {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.5px;
-  color: var(--live);
+  color: var(--text-muted);
 }
 
 .ai-text {
@@ -2950,19 +2951,19 @@ a.tag:hover {
 .ai-open {
   margin-left: 10px;
   padding: 4px 8px;
-  border: 1px solid var(--live);
+  border: 1px solid var(--accent);
   border-radius: 4px;
-  background: rgba(76, 175, 80, 0.125);
-  color: var(--live);
+  background: transparent;
+  color: var(--accent);
   font-size: 10px;
   font-weight: 700;
   white-space: nowrap;
 }
 
 .ai-open:hover {
-  color: var(--live);
+  color: var(--bg-dark);
   text-decoration: none;
-  background: rgba(76, 175, 80, 0.25);
+  background: var(--accent);
 }
 
 .chat-lobby-header {
@@ -3023,7 +3024,7 @@ a.tag:hover {
 }
 
 .chat-room-users.online {
-  color: var(--live);
+  color: var(--accent);
 }
 
 .chat-interface {
@@ -3064,20 +3065,27 @@ a.tag:hover {
 .chat-room-stats,
 .chat-connection {
   font-size: 11px;
-  color: var(--live);
+  color: var(--text-muted);
 }
 
-.chat-connection.connecting {
-  color: orange;
-}
-
+.chat-connection.connecting,
 .chat-connection.negotiating {
-  color: #ffeb3b;
+  color: var(--text-faint);
+  animation: pulse-opacity 2s infinite;
 }
 
 .chat-connection.lost,
 .chat-connection.failed {
   color: var(--error);
+}
+
+.radio-visualizer {
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin: -8px 0 8px;
+  color: var(--accent);
+  opacity: 0.6;
 }
 
 .chat-messages-area {

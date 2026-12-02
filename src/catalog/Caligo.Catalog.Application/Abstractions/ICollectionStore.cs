@@ -30,4 +30,10 @@ public interface ICollectionStore
         int collectionId, IReadOnlyList<int> contentIds, DateTime addedAt, CancellationToken cancellationToken = default);
 
     Task<bool> RemoveAsync(int collectionId, int contentId, CancellationToken cancellationToken = default);
+
+    Task<string> ShareAsync(int collectionId, string token, DateTime sharedAt, CancellationToken cancellationToken = default);
+
+    Task UnshareAsync(int collectionId, CancellationToken cancellationToken = default);
+
+    Task<SharedCollectionDto?> SharedAsync(string token, HiddenMusic hidden, CancellationToken cancellationToken = default);
 }

@@ -1,14 +1,15 @@
+import { createHash } from 'node:crypto';
 import { plainText } from './text.js';
 
 export type Fetch = (path: string) => Promise<unknown>;
 
-type DetailType = 'post' | 'title' | 'series' | 'artist' | 'album' | 'single' | 'actor';
+type DetailType = 'post' | 'title' | 'series' | 'artist' | 'album' | 'single' | 'actor' | 'shared';
 
 type SectionType = 'home' | 'radio' | 'thesaurarium' | 'chat-rooms' | 'omniscient';
 
 export interface Route {
   type: DetailType | SectionType;
-  id: number | null;
+  id: number | string | null;
   path: string;
   key: string;
 }
@@ -34,6 +35,8 @@ const DETAILS: { pattern: RegExp; type: DetailType; base: string }[] = [
   { pattern: /^\/thesaurarium\/singles\/(\d{1,9})$/, type: 'single', base: '/thesaurarium/singles' },
   { pattern: /^\/thesaurarium\/actors\/(\d{1,9})$/, type: 'actor', base: '/thesaurarium/actors' }
 ];
+
+const SHARED_LINK = /^\/shared\/([A-Za-z0-9_-]{22})$/;
 
 const SECTIONS: { pattern: RegExp; type: SectionType; path: string }[] = [
   { pattern: /^\/listen$/, type: 'radio', path: '/listen' },
@@ -93,6 +96,15 @@ export const route = (requestPath: string): Route => {
 
       return { type: detail.type, id, path: `${detail.base}/${id}`, key: `${detail.type}-${id}` };
     }
+  }
+
+  const shared = SHARED_LINK.exec(path);
+
+  if (shared) {
+    const token = shared[1];
+    const hash = createHash('sha256').update(token).digest('hex').slice(0, 16);
+
+    return { type: 'shared', id: token, path: `/shared/${token}`, key: `shared-${hash}` };
   }
 
   const section = SECTIONS.find(candidate => candidate.pattern.test(path));
@@ -214,6 +226,21 @@ const DESCRIBE: Record<DetailType, { api: string; details: (data: Record<string,
       description: text(actor.biography),
       imagePath: sitePath(actor.profilePictureUri)
     })
+  },
+  shared: {
+    api: '/api/shared',
+    details: shared => {
+      const titles = list(shared.titles);
+      const owner = text(shared.owner);
+
+      return {
+        kind: 'music.playlist',
+        label: joined('Collection', owner && !owner.includes('@') ? `by ${owner}` : ''),
+        title: text(shared.name),
+        description: joined(count(titles.length, 'title'), titles.slice(0, 3).map(title => text(title.title)).filter(Boolean).join(', ')),
+        imagePath: titles.map(title => sitePath(title.coverUri)).find(Boolean) ?? null
+      };
+    }
   }
 };
 

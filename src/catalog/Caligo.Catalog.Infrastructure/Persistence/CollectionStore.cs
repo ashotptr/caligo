@@ -64,6 +64,82 @@ namespace Caligo.Catalog.Infrastructure.Persistence
                 return null;
             }
 
+            var titles = await TitlesAsync(collectionId, hidden, cancellationToken);
+
+            return new CollectionDetailDto(collection.CollectionId, collection.Name, titles, await TokenAsync(collectionId, cancellationToken));
+        }
+
+        public async Task<string> ShareAsync(
+            int collectionId, string token, DateTime sharedAt, CancellationToken cancellationToken = default)
+        {
+            if (await TokenAsync(collectionId, cancellationToken) is { } existing)
+            {
+                return existing;
+            }
+
+            var share = new CollectionShare { CollectionId = collectionId, Token = token, SharedAt = sharedAt };
+
+            _db.CollectionShares.Add(share);
+
+            try
+            {
+                await _db.SaveChangesAsync(cancellationToken);
+
+                return token;
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                _db.Entry(share).State = EntityState.Detached;
+
+                var winner = await TokenAsync(collectionId, cancellationToken);
+
+                if (winner is null)
+                {
+                    throw;
+                }
+
+                return winner;
+            }
+        }
+
+        public Task UnshareAsync(int collectionId, CancellationToken cancellationToken = default) =>
+            _db.CollectionShares.Where(s => s.CollectionId == collectionId).ExecuteDeleteAsync(cancellationToken);
+
+        public async Task<SharedCollectionDto?> SharedAsync(
+            string token, HiddenMusic hidden, CancellationToken cancellationToken = default)
+        {
+            var shared = await (
+                from s in _db.CollectionShares.AsNoTracking()
+                join c in _db.Collections on s.CollectionId equals c.CollectionId
+                where s.Token == token
+                select new { c.CollectionId, c.Name, c.IdentityId }).FirstOrDefaultAsync(cancellationToken);
+
+            if (shared is null)
+            {
+                return null;
+            }
+
+            var owner = await (
+                from link in _db.BlogUsers.AsNoTracking()
+                join u in _db.Users on link.UserId equals u.UserId
+                where link.IdentityId == shared.IdentityId
+                select new { u.FirstName, u.LastName }).FirstOrDefaultAsync(cancellationToken);
+
+            var name = owner is null ? string.Empty : ContentRows.FullName(owner.FirstName, owner.LastName);
+            var titles = await TitlesAsync(shared.CollectionId, hidden, cancellationToken);
+
+            return new SharedCollectionDto(shared.Name, name.Length > 0 ? name : null, titles);
+        }
+
+        private Task<string?> TokenAsync(int collectionId, CancellationToken cancellationToken) =>
+            _db.CollectionShares.AsNoTracking()
+                .Where(s => s.CollectionId == collectionId)
+                .Select(s => s.Token)
+                .FirstOrDefaultAsync(cancellationToken);
+
+        private async Task<List<CollectionTitleDto>> TitlesAsync(
+            int collectionId, HiddenMusic hidden, CancellationToken cancellationToken)
+        {
             var hiddenContent = hidden.ContentIds;
 
             var titles = await (
@@ -102,7 +178,7 @@ namespace Caligo.Catalog.Infrastructure.Persistence
 
             var songByContent = songs.GroupBy(s => s.ContentId).ToDictionary(g => g.Key, g => g.OrderBy(s => s.SongId).First());
 
-            var items = titles.Select(t =>
+            return titles.Select(t =>
             {
                 var song = songByContent.GetValueOrDefault(t.ContentId);
                 var album = song is null ? null : albums.GetValueOrDefault(song.SongId);
@@ -120,8 +196,6 @@ namespace Caligo.Catalog.Infrastructure.Persistence
                     album?.CoverUri,
                     t.Position);
             }).ToList();
-
-            return new CollectionDetailDto(collection.CollectionId, collection.Name, items);
         }
 
         public Task<bool> OwnsAsync(int collectionId, string identityId, CancellationToken cancellationToken = default) =>

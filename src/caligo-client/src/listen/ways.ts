@@ -152,11 +152,11 @@ export const allWays = (): Way[] => {
     {
       id: 'hls',
       name: 'HLS',
-      note: 'Streaming',
+      note: 'Streaming, plays on iPhone',
       kind: 'hls',
-      url: `http://${host}:8090/hls/radio.m3u8`,
+      url: `${origin}/radio/hls/radio.m3u8`,
       events: RADIO_EVENTS,
-      lab: true
+      lab: false
     }
   ];
 };

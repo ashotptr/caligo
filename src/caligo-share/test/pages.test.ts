@@ -122,3 +122,42 @@ group('describe', () => {
     expect(asked).toEqual(['/api/blogposts/404']);
   });
 });
+
+group('shared collections', () => {
+  const token = 'abcdefghijklmnopqrstuv';
+
+  it('keys a shared collection by a hash of its link, so the card file name stays plain', () => {
+    const target = route(`/shared/${token}`);
+
+    expect(target).toMatchObject({ type: 'shared', id: token, path: `/shared/${token}` });
+    expect(target.key).toMatch(/^shared-[0-9a-f]{16}$/);
+    expect(route('/shared/too-short').key).toBe('home');
+  });
+
+  it('describes a shared collection with its owner, first titles and first cover from the site', async () => {
+    const page = await describe(route(`/shared/${token}`), api({
+      [`/api/shared/${token}`]: {
+        name: 'Late Night',
+        owner: 'Ani Hakobyan',
+        titles: [
+          { title: 'One', coverUri: null },
+          { title: 'Two', coverUri: 'https://elsewhere.test/cover.png' },
+          { title: 'Three', coverUri: '/mixtape/band-record/cover.png' },
+          { title: 'Four', coverUri: null }
+        ]
+      }
+    }));
+
+    expect(page).toMatchObject({
+      kind: 'music.playlist',
+      label: 'Collection · by Ani Hakobyan',
+      title: 'Late Night',
+      description: '4 titles · One, Two, Three',
+      imagePath: '/mixtape/band-record/cover.png'
+    });
+  });
+
+  it('has no card once sharing stops', async () => {
+    expect(await describe(route(`/shared/${token}`), api({}))).toBeNull();
+  });
+});

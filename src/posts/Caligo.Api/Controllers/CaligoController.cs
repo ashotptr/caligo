@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Caligo.Api.Catalog;
 using Caligo.Api.Dtos;
+using Caligo.Api.Usage;
 using Caligo.Catalog.Application.Engine;
 using Caligo.SharedKernel;
 
@@ -26,6 +27,7 @@ public class CaligoController : ApiControllerBase
         Respond(await _caligo.QueueAsync(new QueueTrackCommand(request.ContentId), CurrentCaller(), cancellationToken));
 
     [HttpPost("ask")]
+    [RecordActivity(ActivityKinds.AiQuestion)]
     public async Task<IActionResult> Ask(AskRequest request, CancellationToken cancellationToken) =>
         Respond(await _caligo.AskAsync(new AskCommand(request.Query, request.SessionId), CurrentCaller(), cancellationToken));
 

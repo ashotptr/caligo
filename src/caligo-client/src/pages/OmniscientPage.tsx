@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import RadioVisualizer from '../components/RadioVisualizer';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { askOmniscient } from '../store/omniscientSlice';
 import type { OmniscientEntry } from '../store/omniscientSlice';
@@ -103,6 +104,8 @@ const OmniscientPage = () => {
           </div>
         ))}
       </div>
+
+      <RadioVisualizer />
 
       <div className="input-container">
         <input

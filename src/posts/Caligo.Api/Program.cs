@@ -15,6 +15,8 @@ using Caligo.Api.MachineLearning;
 using Caligo.Api.Media;
 using Caligo.Api.Radio;
 using Caligo.Api.Services;
+using Caligo.Api.Usage;
+using Caligo.Api.Meaning;
 using Caligo.Catalog.Application.Abstractions;
 using Caligo.Catalog.Application.Media;
 using Caligo.Catalog.Infrastructure;
@@ -145,6 +147,21 @@ builder.Services.AddHttpClient<MachineLearningClient>((provider, http) =>
 
     http.Timeout = Timeout.InfiniteTimeSpan;
 });
+builder.Services.Configure<MeaningOptions>(builder.Configuration.GetSection(MeaningOptions.SectionName));
+builder.Services.AddHttpClient<VectorClient>((provider, http) =>
+{
+    var service = provider.GetRequiredService<IOptions<MeaningOptions>>().Value.VectorUrl;
+
+    if (!string.IsNullOrWhiteSpace(service))
+    {
+        http.BaseAddress = new Uri(service.EndsWith('/') ? service : service + "/");
+    }
+
+    http.Timeout = TimeSpan.FromSeconds(10);
+});
+builder.Services.AddScoped<MeaningSearch>();
+builder.Services.AddScoped<ISiteContext>(provider => provider.GetRequiredService<MeaningSearch>());
+builder.Services.AddHostedService<SiteIndexer>();
 builder.Services.AddSingleton<MusicSyncService>();
 builder.Services.AddSingleton<IMusicSync>(provider => provider.GetRequiredService<MusicSyncService>());
 builder.Services.AddHostedService(provider => provider.GetRequiredService<MusicSyncService>());
@@ -162,6 +179,7 @@ builder.Services.AddScoped<IBlogAccounts, IdentityBlogAccounts>();
 builder.Services.AddScoped<IContentLookup, CatalogContentLookup>();
 builder.Services.AddScoped<RadioHistory>();
 builder.Services.AddScoped<PlaybackQuality>();
+builder.Services.AddScoped<SiteActivityReport>();
 builder.Services.AddScoped<LabResults>();
 
 builder.Services.AddOptions<MediaRules>().Configure<IOptions<CatalogOptions>>((media, catalog) =>
@@ -171,6 +189,11 @@ builder.Services.AddSingleton<IPlaybackEventSink>(provider =>
     provider.GetRequiredService<IOptions<KafkaOptions>>().Value.Enabled
         ? ActivatorUtilities.CreateInstance<KafkaPlaybackEvents>(provider)
         : new NullPlaybackEvents());
+
+builder.Services.AddSingleton<IActivityRecorder>(provider =>
+    provider.GetRequiredService<IOptions<KafkaOptions>>().Value.Enabled
+        ? ActivatorUtilities.CreateInstance<KafkaActivityRecorder>(provider)
+        : new NullActivityRecorder());
 
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>()
     .AddEntityFrameworkStores<ApplicationDbContext>()

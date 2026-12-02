@@ -12,8 +12,6 @@
   --border-soft: #222222;
   --hairline: rgba(255, 255, 255, 0.05);
   --error: #cf6679;
-  --live: #4caf50;
-  --waiting: #ff9800;
   --sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --mono: 'Courier New', ui-monospace, Consolas, monospace;
   --code: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Menlo, Consolas, monospace;

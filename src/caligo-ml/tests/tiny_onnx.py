@@ -56,3 +56,19 @@ def text_model(bad_id=2):
               helper.make_tensor_value_info("attention_mask", TensorProto.INT64, ["batch", "tokens"])]
     outputs = [helper.make_tensor_value_info("logits", TensorProto.FLOAT, ["batch", 2])]
     return finished(helper.make_graph(nodes, "text", inputs, outputs, constants))
+
+
+def encoder_tokenizer():
+    tokenizer = Tokenizer(WordLevel({"[UNK]": 0, "[PAD]": 1, "bad": 2, "good": 3, "song": 4}, unk_token="[UNK]"))
+    tokenizer.pre_tokenizer = Whitespace()
+    return tokenizer.to_str()
+
+
+def encoder_model():
+    table = numpy_helper.from_array(np.array(
+        [[0, 0, 0], [0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], dtype=np.float32), "table")
+    nodes = [helper.make_node("Gather", ["table", "input_ids"], ["last_hidden_state"], axis=0)]
+    inputs = [helper.make_tensor_value_info("input_ids", TensorProto.INT64, ["batch", "tokens"]),
+              helper.make_tensor_value_info("attention_mask", TensorProto.INT64, ["batch", "tokens"])]
+    outputs = [helper.make_tensor_value_info("last_hidden_state", TensorProto.FLOAT, ["batch", "tokens", 3])]
+    return finished(helper.make_graph(nodes, "encoder", inputs, outputs, [table]))

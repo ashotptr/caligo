@@ -6,6 +6,7 @@ using Caligo.Api.Catalog;
 using Caligo.Api.Composition;
 using Caligo.Api.Dtos;
 using Caligo.Api.MachineLearning;
+using Caligo.Api.Usage;
 using Caligo.Catalog.Application.Music;
 using Caligo.Catalog.Domain.Music;
 using Caligo.Catalog.Infrastructure;
@@ -111,6 +112,7 @@ public class MusicController : ApiControllerBase
 
     [HttpPost("requests")]
     [Authorize(Policy = MusicPolicies.AddMusic)]
+    [RecordActivity(ActivityKinds.MusicRequest)]
     public async Task<IActionResult> Add(AddMusicRequest request, CancellationToken cancellationToken) =>
         Respond(await _requests.EnqueueAsync(new AddMusicCommand(request.Query), CurrentCaller(), cancellationToken));
 
@@ -136,6 +138,7 @@ public class MusicController : ApiControllerBase
 
     [HttpPost("pending/publish")]
     [Authorize(Policy = MusicPolicies.ApproveMusic)]
+    [RecordActivity(ActivityKinds.MusicPublish)]
     public async Task<IActionResult> Publish(PublishMusicRequest request, CancellationToken cancellationToken) =>
         Respond(await _requests.PublishAsync(request.Folder, CurrentCaller(), cancellationToken));
 
@@ -161,6 +164,7 @@ public class MusicController : ApiControllerBase
 
     [HttpPost("removals")]
     [Authorize(Policy = MusicPolicies.RemoveMusic)]
+    [RecordActivity(ActivityKinds.MusicRemove)]
     public async Task<IActionResult> Remove(RemoveMusicRequest request, CancellationToken cancellationToken)
     {
         var result = await _removals.RemoveAsync(

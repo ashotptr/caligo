@@ -1,5 +1,6 @@
 import { caligoApi } from '../store/api';
 import type {
+  ActivityReport,
   FunnelResponse,
   PlaybackQuality,
   PostStats,
@@ -40,6 +41,11 @@ export const analyticsApi = caligoApi.injectEndpoints({
 
     getPlaybackQuality: build.query<PlaybackQuality, number>({
       query: days => ({ url: '/api/analytics/playback', params: { days } }),
+      providesTags: ['Insights']
+    }),
+
+    getActivity: build.query<ActivityReport, number>({
+      query: days => ({ url: '/api/admin/activity', params: { days } }),
       providesTags: ['Insights']
     }),
 
@@ -90,5 +96,6 @@ export const {
   useGetPostFunnelQuery,
   useGetTopWindowQuery,
   useGetPlaybackQualityQuery,
+  useGetActivityQuery,
   useGetTrendingQuery
 } = analyticsApi;

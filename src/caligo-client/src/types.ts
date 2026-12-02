@@ -456,6 +456,32 @@ export interface PlaybackQuality {
   titles: PlaybackTitle[];
 }
 
+export interface ActivityCount {
+  day: string;
+  kind: string;
+  count: number;
+}
+
+export interface ActivityItem {
+  occurredAt: string;
+  kind: string;
+  user: string | null;
+  subject: string;
+}
+
+export interface ActivityPerson {
+  user: string;
+  actions: number;
+}
+
+export interface ActivityReport {
+  enabled: boolean;
+  days: number;
+  daily: ActivityCount[];
+  latest: ActivityItem[];
+  people: ActivityPerson[];
+}
+
 export interface LabRun {
   runId: string;
   scenario: string;
@@ -551,6 +577,13 @@ export interface CollectionTitle {
 export interface CollectionDetail {
   collectionId: number;
   name: string;
+  titles: CollectionTitle[];
+  shareToken?: string | null;
+}
+
+export interface SharedCollection {
+  name: string;
+  owner: string | null;
   titles: CollectionTitle[];
 }
 
@@ -652,4 +685,32 @@ export interface MlMonitoring {
   moderation: { labelled: number; precision: number | null; recall: number | null };
   genre: { labelled: number; accuracy: number | null };
   jobs: MlJobRun[];
+}
+
+export interface MeaningHit {
+  kind: 'post' | 'title' | 'artist';
+  id: number;
+  title: string;
+  subtitle: string;
+  url: string;
+  score: number;
+}
+
+export interface MeaningResults {
+  enabled: boolean;
+  hits: MeaningHit[];
+}
+
+export interface MusicNews {
+  title: string;
+  link: string;
+  source: string;
+  publishedAt: string | null;
+}
+
+export interface MusicInfo {
+  summary: string | null;
+  sourceName: string | null;
+  sourceUrl: string | null;
+  news?: MusicNews[];
 }

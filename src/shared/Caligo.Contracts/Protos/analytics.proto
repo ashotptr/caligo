@@ -29,6 +29,40 @@ service AnalyticsReader {
   rpc GetLabRuns (GetLabRunsRequest) returns (LabRuns);
 
   rpc GetLabRun (GetLabRunRequest) returns (LabRunDetail);
+
+  rpc GetActivity (GetActivityRequest) returns (ActivityReport);
+}
+
+message GetActivityRequest {
+  int32 days = 1;
+  int32 latest = 2;
+  int32 people = 3;
+}
+
+message ActivityCount {
+  string day = 1;
+  string kind = 2;
+  int64 count = 3;
+}
+
+message ActivityItem {
+  google.protobuf.Timestamp occurred_at = 1;
+  string kind = 2;
+  string user_id = 3;
+  string subject = 4;
+}
+
+message ActiveUser {
+  string user_id = 1;
+  int64 actions = 2;
+}
+
+message ActivityReport {
+  bool enabled = 1;
+  int32 days = 2;
+  repeated ActivityCount daily = 3;
+  repeated ActivityItem latest = 4;
+  repeated ActiveUser people = 5;
 }
 
 message GetPostStatsRequest {

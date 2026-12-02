@@ -14,7 +14,11 @@ public record CollectionTitleDto(
     string? CoverUri,
     int Position);
 
-public record CollectionDetailDto(int CollectionId, string Name, List<CollectionTitleDto> Titles);
+public record CollectionDetailDto(int CollectionId, string Name, List<CollectionTitleDto> Titles, string? ShareToken = null);
+
+public record CollectionShareDto(string Token);
+
+public record SharedCollectionDto(string Name, string? Owner, List<CollectionTitleDto> Titles);
 
 public record CollectionNameCommand(string Name);
 

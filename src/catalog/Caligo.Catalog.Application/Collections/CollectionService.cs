@@ -152,6 +152,48 @@ public class CollectionService
         return await _store.RemoveAsync(collectionId, contentId, cancellationToken) ? Result.Ok() : Result.NotFound();
     }
 
+    public async Task<Result<CollectionShareDto>> ShareAsync(
+        int collectionId, Caller caller, CancellationToken cancellationToken = default)
+    {
+        var owned = await OwnedAsync(collectionId, caller, cancellationToken);
+
+        if (owned.Status != ResultStatus.Ok)
+        {
+            return new Result<CollectionShareDto>(owned.Status, default, owned.Error);
+        }
+
+        var token = await _store.ShareAsync(collectionId, CollectionShare.NewToken(), Now(), cancellationToken);
+
+        return Result<CollectionShareDto>.Ok(new CollectionShareDto(token));
+    }
+
+    public async Task<Result> UnshareAsync(int collectionId, Caller caller, CancellationToken cancellationToken = default)
+    {
+        var owned = await OwnedAsync(collectionId, caller, cancellationToken);
+
+        if (owned.Status != ResultStatus.Ok)
+        {
+            return owned;
+        }
+
+        await _store.UnshareAsync(collectionId, cancellationToken);
+
+        return Result.Ok();
+    }
+
+    public async Task<Result<SharedCollectionDto>> SharedAsync(string token, CancellationToken cancellationToken = default)
+    {
+        if (!CollectionShare.LooksLikeToken(token))
+        {
+            return Result<SharedCollectionDto>.NotFound();
+        }
+
+        var hidden = await _viewer.PublicHiddenAsync(cancellationToken);
+        var shared = await _store.SharedAsync(token, hidden, cancellationToken);
+
+        return shared is null ? Result<SharedCollectionDto>.NotFound() : Result<SharedCollectionDto>.Ok(shared);
+    }
+
     private async Task<Result> OwnedAsync(int collectionId, Caller caller, CancellationToken cancellationToken)
     {
         if (caller.UserId is not { } owner)

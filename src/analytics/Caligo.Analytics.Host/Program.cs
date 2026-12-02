@@ -6,6 +6,7 @@ using Caligo.Analytics.Core.Olap;
 using Caligo.Analytics.Core.Lab;
 using Caligo.Analytics.Core.Playback;
 using Caligo.Analytics.Core.Radio;
+using Caligo.Analytics.Core.Usage;
 using Caligo.Analytics.Core.Views;
 using Caligo.Analytics.Host.Services;
 using Caligo.Analytics.Infrastructure.Messaging;
@@ -64,6 +65,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IRadioStore, ClickHouseRadioStore>();
 builder.Services.AddSingleton<IPlaybackStore, ClickHousePlaybackStore>();
 builder.Services.AddSingleton<ILabStore, ClickHouseLabStore>();
+builder.Services.AddSingleton<IActivityStore, ClickHouseActivityStore>();
 
 builder.Services.AddHostedService<ClickHouseSchemaInitializer>();
 
@@ -73,6 +75,7 @@ builder.Services.AddHostedService<OlapViewConsumer>();
 builder.Services.AddHostedService<OlapClapConsumer>();
 builder.Services.AddHostedService<RadioCollector>();
 builder.Services.AddHostedService<PlaybackConsumer>();
+builder.Services.AddHostedService<ActivityConsumer>();
 
 var app = builder.Build();
 

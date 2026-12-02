@@ -13,6 +13,7 @@ import {
 } from './objects';
 import type { Catalog, MetaObject } from './objects';
 import type { NowPlaying, RadioPath, RadioState } from '../../radio';
+import { shareAnalyser, unshareAnalyser } from '../tap';
 
 const RATE = 48000;
 const MIN_TARGET_MS = 300;
@@ -64,6 +65,7 @@ export class MoqRadio {
   private context: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
   private gain: GainNode | null = null;
+  private analyser: AnalyserNode | null = null;
   private volume = 1;
   private decoder: AudioDecoder | null = null;
   private channels = 0;
@@ -144,8 +146,13 @@ export class MoqRadio {
         node.connect(gain);
         node.port.postMessage({ type: 'target', target: Math.round((this.targetMs * RATE) / 1000) });
 
+        const analyser = shareAnalyser(context);
+
+        node.connect(analyser);
+
         this.node = node;
         this.gain = gain;
+        this.analyser = analyser;
 
         context.resume().catch(() => undefined);
         this.connect();
@@ -171,6 +178,9 @@ export class MoqRadio {
     this.node = null;
     this.gain?.disconnect();
     this.gain = null;
+    unshareAnalyser(this.analyser);
+    this.analyser?.disconnect();
+    this.analyser = null;
 
     this.context?.close().catch(() => undefined);
     this.context = null;

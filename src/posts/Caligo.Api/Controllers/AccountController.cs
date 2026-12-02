@@ -7,6 +7,7 @@ using System.Security.Claims;
 using Caligo.Posts.Infrastructure.Identity;
 using Caligo.Api.Dtos;
 using Caligo.Api.Services;
+using Caligo.Api.Usage;
 using Google.Apis.Auth;
 
 namespace Caligo.Api.Controllers;
@@ -19,6 +20,7 @@ public class AccountController : ControllerBase
     private readonly ITokenService _tokenService;
     private readonly IRefreshSessionService _sessions;
     private readonly IConfiguration _configuration;
+    private readonly IActivityRecorder _activity;
     private readonly ILogger<AccountController> _logger;
 
     public AccountController(
@@ -26,12 +28,14 @@ public class AccountController : ControllerBase
         ITokenService tokenService,
         IRefreshSessionService sessions,
         IConfiguration configuration,
+        IActivityRecorder activity,
         ILogger<AccountController> logger)
     {
         _userManager = userManager;
         _tokenService = tokenService;
         _sessions = sessions;
         _configuration = configuration;
+        _activity = activity;
         _logger = logger;
     }
 
@@ -54,6 +58,7 @@ public class AccountController : ControllerBase
         }
 
         await _userManager.AddToRoleAsync(user, "Reader");
+        _activity.Record(ActivityKinds.SignUp, user.Id);
 
         return Ok(new { Message = "User registered successfully!" });
     }
@@ -73,6 +78,8 @@ public class AccountController : ControllerBase
         {
             return Unauthorized("Invalid credentials");
         }
+
+        _activity.Record(ActivityKinds.SignIn, user.Id);
 
         return Ok(await IssueTokensAsync(user, cancellationToken));
     }
@@ -187,7 +194,10 @@ public class AccountController : ControllerBase
             }
 
             await _userManager.AddToRoleAsync(user, "Reader");
+            _activity.Record(ActivityKinds.SignUp, user.Id);
         }
+
+        _activity.Record(ActivityKinds.SignIn, user.Id);
 
         return Ok(await IssueTokensAsync(user, cancellationToken));
     }

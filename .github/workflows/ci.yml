@@ -91,7 +91,7 @@ jobs:
       - name: Unit tests
         run: |
           set -e
-          for project in             tests/Caligo.Posts.UnitTests             tests/Caligo.Catalog.UnitTests             tests/Caligo.Notifications.UnitTests             tests/Caligo.StreamLab.Tests             tests/Caligo.Api.Tests
+          for project in             tests/Caligo.Posts.UnitTests             tests/Caligo.Catalog.UnitTests             tests/Caligo.Notifications.UnitTests             tests/Caligo.StreamLab.Tests             tests/Caligo.Api.Tests             tests/Caligo.Vector.Tests
           do
             echo "::group::$project"
             dotnet test --no-build -c Release "$project"               --logger "trx;LogFileName=$(basename "$project").trx"               --collect:"XPlat Code Coverage"               --results-directory ./TestResults

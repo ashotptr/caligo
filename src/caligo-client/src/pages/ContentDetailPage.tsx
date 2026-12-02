@@ -269,6 +269,18 @@ const ContentDetailPage = () => {
         </section>
       )}
 
+      {song && !song.lyrics && (
+        <p className="post-meta lyrics-link">
+          <a
+            href={`https://genius.com/search?q=${encodeURIComponent([song.artists[0]?.name, content.title].filter(Boolean).join(' '))}`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Lyrics on Genius ↗
+          </a>
+        </p>
+      )}
+
       <section className="catalog-section">
         <h2>Yours</h2>
         <YourActivity content={content} position={() => (playingThis ? position() : null)} />

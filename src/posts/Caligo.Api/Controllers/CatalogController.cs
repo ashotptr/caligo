@@ -9,6 +9,7 @@ namespace Caligo.Api.Controllers;
 [Route("api")]
 [ApiController]
 [RequireCatalog]
+[ConditionalGet]
 [EnableRateLimiting("reads")]
 public class CatalogController : ApiControllerBase
 {
