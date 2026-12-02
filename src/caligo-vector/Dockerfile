@@ -14,6 +14,8 @@ RUN dotnet publish src/caligo-vector/Caligo.Vector.Service/Caligo.Vector.Service
 FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
 WORKDIR /app
 
+RUN apt-get update  && apt-get upgrade -y  && rm -rf /var/lib/apt/lists/*
+
 COPY --from=build /app/out ./
 
 USER $APP_UID

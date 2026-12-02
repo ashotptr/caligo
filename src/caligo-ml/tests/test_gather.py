@@ -1,4 +1,5 @@
 import json
+import urllib.error
 import urllib.parse
 
 import pytest
@@ -91,9 +92,9 @@ def test_details_come_from_wikipedia_through_musicbrainz_and_wikidata_politely(s
     assert artist["summary"] == "Band is a group."
     assert artist["source_url"] == "https://en.wikipedia.org/wiki/Band_(group)"
     assert release["release_key"] == "album:3" and release["mbid"] == "mb-record" and release["summary"] is None
-    assert result["summaries_found"] == 1 and result["failed"] == 0
+    assert result["summaries_found"] == 1 and result["failed"] == 0 and not result["stopped_early"]
     assert all(agent == f"Caligo/1.0 (+{SITE})" for agent in musicbrainz)
-    assert clock.slept == [pytest.approx(1.1)] * (len(musicbrainz) - 1)
+    assert clock.slept == [pytest.approx(gather.MUSICBRAINZ_PAUSE)] * (len(musicbrainz) - 1)
 
 
 def test_only_public_names_leave_the_site_and_nothing_is_asked_twice_in_a_week(state):
@@ -183,7 +184,8 @@ def test_one_search_address_covers_every_artist_in_turn(tmp_path, database):
 def test_artist_searches_are_spaced_out(tmp_path, database):
     artists = [{"id": 7, "name": "Band"}, {"id": 8, "name": "Choir Of Two"}]
     settings = Settings(root=tmp_path, database_url=database, music_root=None, catalog_url=None, schedule=False,
-                        site_url=SITE, api_url=API, news_feeds=("https://search.example.test/rss?q=%22{artist}%22", FEED))
+                        site_url=SITE, api_url=API,
+                        news_feeds=("https://search.example.test/rss?q=%22{artist}%22", FEED))
     clock = Clock()
 
     result = gather.gather_news(State(connect(database), settings), get=search_and_feed(artists),
@@ -200,3 +202,22 @@ def search_and_feed(artists):
     def get(url, agent, accept="application/json"):
         return general(url, agent, accept) if url == FEED else search(url, agent, accept)
     return get
+
+
+def test_a_busy_musicbrainz_ends_the_run_until_next_time(state):
+    asked = []
+    answer = web(asked)
+
+    def busy(url, agent, accept="application/json"):
+        if "musicbrainz.org" in url:
+            asked.append((url, agent))
+            raise urllib.error.HTTPError(url, 503, "Service Temporarily Unavailable", None, None)
+        return answer(url, agent, accept)
+
+    result = gather.gather_info(state, get=busy, clock=Clock())
+
+    with state.engine.connect() as connection:
+        stored = connection.execute(select(artist_info)).all() + connection.execute(select(release_info)).all()
+    assert result["stopped_early"] and result["failed"] == 1
+    assert len([url for url, _ in asked if "musicbrainz.org" in url]) == 1
+    assert stored == []

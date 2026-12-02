@@ -1,6 +1,6 @@
-FROM alpine:3.20
+FROM alpine:3.24
 
-RUN apk add --no-cache ffmpeg
+RUN apk upgrade --no-cache && apk add --no-cache ffmpeg
 
 COPY run.sh /usr/local/bin/radio-hls
 

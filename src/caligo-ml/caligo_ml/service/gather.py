@@ -1,6 +1,7 @@
 import json
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ElementTree
@@ -17,6 +18,8 @@ WIKIPEDIA = "https://en.wikipedia.org/api/rest_v1/page/summary/{}"
 REFRESH = timedelta(days=7)
 NEWS_KEPT = timedelta(days=90)
 MATCH = 95
+MUSICBRAINZ_PAUSE = 1.5
+BUSY = 503
 PER_RUN = 25
 MAX_SUMMARY = 1200
 MAX_RELEASES = 5000
@@ -41,7 +44,7 @@ def fetch(url, agent, accept="application/json"):
 
 
 class Web:
-    def __init__(self, site_url, get=fetch, pause=1.1, clock=time):
+    def __init__(self, site_url, get=fetch, pause=MUSICBRAINZ_PAUSE, clock=time):
         self.agent = f"Caligo/1.0 (+{site_url})"
         self.get = get
         self.pause = pause
@@ -151,11 +154,17 @@ def gather_info(state, limit=PER_RUN, get=fetch, clock=time):
     with state.engine.connect() as connection:
         artists_checked = dict(connection.execute(select(artist_info.c.artist_id, artist_info.c.checked_at)).all())
         releases_checked = dict(connection.execute(select(release_info.c.release_key, release_info.c.checked_at)).all())
-    found, failed = 0, 0
+    found, failed, busy = 0, 0, False
     for artist in due(artists, artists_checked, lambda item: item["id"], limit):
         try:
             mbid = find_artist(web, artist["name"])
             text, source, link = summary(web, "artist", mbid) if mbid else (None, None, None)
+        except urllib.error.HTTPError as error:
+            failed += 1
+            if error.code == BUSY:
+                busy = True
+                break
+            continue
         except FAILURES:
             failed += 1
             continue
@@ -164,10 +173,16 @@ def gather_info(state, limit=PER_RUN, get=fetch, clock=time):
             upsert(connection, artist_info, {"artist_id": artist["id"], "name": artist["name"][:255], "mbid": mbid,
                                              "summary": text, "source_name": source, "source_url": link,
                                              "checked_at": now()}, ["artist_id"])
-    for release in due(releases, releases_checked, release_key, limit):
+    for release in [] if busy else due(releases, releases_checked, release_key, limit):
         try:
             mbid = find_release(web, release["title"], release["artists"][0])
             text, source, link = summary(web, "release-group", mbid) if mbid else (None, None, None)
+        except urllib.error.HTTPError as error:
+            failed += 1
+            if error.code == BUSY:
+                busy = True
+                break
+            continue
         except FAILURES:
             failed += 1
             continue
@@ -176,14 +191,16 @@ def gather_info(state, limit=PER_RUN, get=fetch, clock=time):
             upsert(connection, release_info, {"release_key": release_key(release), "title": release["title"][:255],
                                               "mbid": mbid, "summary": text, "source_name": source,
                                               "source_url": link, "checked_at": now()}, ["release_key"])
-    return {"artists": len(artists), "releases": len(releases), "summaries_found": found, "failed": failed}
+    return {"artists": len(artists), "releases": len(releases), "summaries_found": found, "failed": failed,
+            "stopped_early": busy}
 
 
 def feed_items(document):
     root = ElementTree.fromstring(document)
     atom = "{http://www.w3.org/2005/Atom}"
     for item in root.iter("item"):
-        yield (item.findtext("title") or "").strip(), (item.findtext("link") or "").strip(), dated(item.findtext("pubDate"))
+        yield ((item.findtext("title") or "").strip(), (item.findtext("link") or "").strip(),
+               dated(item.findtext("pubDate")))
     for entry in root.iter(f"{atom}entry"):
         link = entry.find(f"{atom}link")
         yield ((entry.findtext(f"{atom}title") or "").strip(), (link.get("href") if link is not None else "") or "",
