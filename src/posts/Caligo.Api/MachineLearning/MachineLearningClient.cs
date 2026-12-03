@@ -132,9 +132,40 @@ public class MachineLearningClient
         }
     }
 
+    public async Task<IReadOnlyList<ArtistNews>> RecentNewsAsync(
+        DateTimeOffset since, DateTimeOffset until, int limit, CancellationToken cancellationToken = default)
+    {
+        if (!IsConfigured)
+        {
+            return Array.Empty<ArtistNews>();
+        }
+
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        budget.CancelAfter(AdminBudget);
+
+        try
+        {
+            using var response = await _http.GetAsync(
+                $"news/recent?since={Uri.EscapeDataString(since.ToString("O"))}&until={Uri.EscapeDataString(until.ToString("O"))}&limit={limit}",
+                budget.Token);
+
+            return response.IsSuccessStatusCode
+                ? await response.Content.ReadFromJsonAsync<List<ArtistNews>>(budget.Token) ?? new List<ArtistNews>()
+                : Array.Empty<ArtistNews>();
+        }
+        catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException or JsonException)
+        {
+            _logger.LogInformation("Artist news was not read ({Reason})", exception.GetType().Name);
+
+            return Array.Empty<ArtistNews>();
+        }
+    }
+
     private sealed record CommentScore(int CommentId, int ContentId, string Text);
 
     private sealed record EmbedReply(int Dimensions, List<float[]> Vectors);
 }
 
 public record ArtistSummary(int ArtistId, string Name, string Summary);
+
+public record ArtistNews(int ArtistId, string Title, string Link, string Source, DateTimeOffset? PublishedAt);

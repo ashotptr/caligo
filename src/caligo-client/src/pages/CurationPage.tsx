@@ -272,7 +272,7 @@ const RemovedList = () => {
               {removal.status === 'failed' && (
                 <button type="button" className="btn-secondary" disabled={retrying} onClick={() => tryAgain(removal)}>Try again</button>
               )}
-              {removal.status === 'removed' && sources?.spotify && (
+              {removal.status === 'removed' && (sources?.spotify || sources?.deezer) && (
                 <button type="button" className="btn-secondary" disabled={restoring} onClick={() => bringBack(removal)}>Restore</button>
               )}
             </div>
@@ -291,12 +291,12 @@ const RemovedList = () => {
 
 const TABS = [
   { key: 'requests', label: 'Requests', admin: false, needs: null },
-  { key: 'add', label: 'Add a list', admin: false, needs: 'spotify' },
+  { key: 'add', label: 'Add a list', admin: false, needs: 'lookup' },
   { key: 'free', label: 'Free music', admin: false, needs: 'jamendo' },
   { key: 'pending', label: 'Pending', admin: true, needs: null },
   { key: 'removed', label: 'Removed', admin: true, needs: null },
-  { key: 'schedule', label: 'Schedule', admin: true, needs: 'spotify' },
-  { key: 'artists', label: 'Artists', admin: true, needs: 'spotify' }
+  { key: 'schedule', label: 'Schedule', admin: true, needs: 'lookup' },
+  { key: 'artists', label: 'Artists', admin: true, needs: 'lookup' }
 ] as const;
 
 type Tab = (typeof TABS)[number]['key'];
@@ -305,14 +305,15 @@ const CurationPage = () => {
   const { hasRole } = useAuth();
   const [params, setParams] = useSearchParams();
   const { data: sources } = useGetMusicSourcesQuery();
+  const ready = { lookup: Boolean(sources?.spotify || sources?.deezer), jamendo: Boolean(sources?.jamendo) };
   const tabs = TABS.filter(option =>
-    (!option.admin || hasRole('Admin')) && (option.needs === null || sources?.[option.needs]));
+    (!option.admin || hasRole('Admin')) && (option.needs === null || ready[option.needs]));
   const tab: Tab = tabs.find(option => option.key === params.get('tab'))?.key ?? 'requests';
 
   return (
     <div className="stats-page">
       <h1>Curation</h1>
-      {sources?.spotify && <IngestPanel />}
+      {ready.lookup && <IngestPanel />}
       <p className="hint">
         New music stays private until an admin publishes it.
         {hasRole('Admin') && <> To remove an album or a single, open it in the <Link to={THESAURARIUM}>Thesaurarium</Link>.</>}

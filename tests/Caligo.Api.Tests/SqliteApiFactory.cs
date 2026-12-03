@@ -41,7 +41,8 @@ public class SqliteApiFactory : WebApplicationFactory<Program>
                 ["AdminUser:Email"] = "",
                 ["AdminUser:Password"] = "",
 
-                ["Posts:SchedulerInterval"] = "00:00:00"
+                ["Posts:SchedulerInterval"] = "00:00:00",
+                ["Digest:Enabled"] = "false"
             });
         });
 

@@ -490,4 +490,63 @@ public class PostServiceTests
 
         Assert.Equal(ResultStatus.Conflict, result.Status);
     }
+
+    [Fact]
+    public async Task Create_ADraft_StaysOffTheLists_UntilItIsPublished()
+    {
+        BlogPost? captured = null;
+
+        _repository.Setup(r => r.Add(It.IsAny<BlogPost>())).Callback<BlogPost>(p => captured = p);
+        _repository.Setup(r => r.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _repository.Setup(r => r.GetDetailAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                   .ReturnsAsync(new PostDetailDto { Id = 1, AuthorId = "user-1", Status = PostStatuses.Draft });
+
+        var result = await Service().CreateAsync(
+            new WritePostCommand("Title", "Content", null, Draft: true), new Caller("user-1", false));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(PostStatus.Draft, captured!.Status);
+        Assert.False(captured.HasPendingEvents);
+        Assert.DoesNotContain(PostService.ListScope, _cache.Invalidated);
+    }
+
+    [Fact]
+    public async Task Drafts_AdminsSeeEveryDraft_OthersOnlyTheirOwn()
+    {
+        var page = new PagedResult<PostSummaryDto>();
+
+        _repository.Setup(r => r.GetDraftPageAsync(null, 20, It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync(page);
+
+        await Service().GetDraftsAsync(null, 20, new Caller("admin-1", true));
+        await Service().GetDraftsAsync(null, 20, new Caller("user-1", false));
+        var anonymous = await Service().GetDraftsAsync(null, 20, Caller.Anonymous);
+
+        _repository.Verify(r => r.GetDraftPageAsync(null, 20, null, It.IsAny<CancellationToken>()), Times.Once);
+        _repository.Verify(r => r.GetDraftPageAsync(null, 20, "user-1", It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal(ResultStatus.Unauthorized, anonymous.Status);
+    }
+
+    [Fact]
+    public async Task Authors_ShowTheirProfileName_AndNeverAnEmailAddress()
+    {
+        var names = new Mock<IAuthorNames>();
+        names.Setup(n => n.GetAsync(It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
+             .ReturnsAsync(new Dictionary<string, string> { ["with-profile"] = "Ann Lee" });
+        var page = new PagedResult<PostSummaryDto>
+        {
+            Items = new()
+            {
+                new PostSummaryDto { Id = 1, AuthorId = "with-profile", AuthorName = "ann@example.test" },
+                new PostSummaryDto { Id = 2, AuthorId = "no-profile", AuthorName = "bob@example.test" },
+                new PostSummaryDto { Id = 3, AuthorId = "handle", AuthorName = "cat" }
+            }
+        };
+        _repository.Setup(r => r.GetPageAsync(null, 20, null, It.IsAny<CancellationToken>())).ReturnsAsync(page);
+
+        var service = new PostService(
+            _repository.Object, _cache, _search.Object, _analytics.Object, _time, _rules, _contents.Object, names.Object);
+        var result = await service.GetPageAsync(null, 20, false, Caller.Anonymous);
+
+        Assert.Equal(new[] { "Ann Lee", "bob", "cat" }, result.Value!.Items.Select(p => p.AuthorName));
+    }
 }

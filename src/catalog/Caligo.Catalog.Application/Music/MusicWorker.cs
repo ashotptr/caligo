@@ -24,6 +24,8 @@ public class MusicWorker
     private readonly IMusicSync _sync;
     private readonly MusicRules _rules;
     private readonly TimeProvider _time;
+    private readonly MusicSources? _sources;
+    private readonly IDeezerCatalog? _deezer;
 
     public MusicWorker(
         IMusicRequestStore requests,
@@ -36,7 +38,9 @@ public class MusicWorker
         IMusicDisk disk,
         IMusicSync sync,
         MusicRules rules,
-        TimeProvider time)
+        TimeProvider time,
+        MusicSources? sources = null,
+        IDeezerCatalog? deezer = null)
     {
         _requests = requests;
         _removals = removals;
@@ -49,6 +53,8 @@ public class MusicWorker
         _sync = sync;
         _rules = rules;
         _time = time;
+        _sources = sources;
+        _deezer = deezer;
     }
 
     public async Task<bool> RunOnceAsync(CancellationToken stoppingToken)
@@ -122,9 +128,13 @@ public class MusicWorker
         string? shown = null;
         int? expected = null;
 
+        var target = request.ResolvedUrl ?? request.Query;
+        var link = request.FetchKind == MusicRequest.EngineFetch ? MusicLines.ReleaseLink(target) : null;
         var download = request.FetchKind == MusicRequest.LicensedFetch
             ? _engine.LicensedFetchAsync(LicensedRequest(request), stoppingToken)
-            : _engine.RequestSongAsync(request.OwnerName, request.ResolvedUrl ?? request.Query, stoppingToken);
+            : link is not null
+                ? _engine.AlbumFetchAsync(request.OwnerName, link, await SpotifyWorksAsync(), stoppingToken)
+                : _engine.RequestSongAsync(request.OwnerName, target, stoppingToken);
 
         await foreach (var line in download)
         {
@@ -188,31 +198,66 @@ public class MusicWorker
 
     private async Task<bool> ResolveAsync(MusicRequest request)
     {
-        if (!_spotify.IsConfigured)
+        var spotify = await SpotifyWorksAsync();
+
+        if (!spotify && _deezer is null)
         {
             await _requests.FinishAsync(request.RequestId, MusicRequest.Unresolved,
-                "Spotify keys aren't set up, so it can't be looked up by name. Paste its Spotify link instead.", null, null, Now(),
-                CancellationToken.None);
+                "It can't be looked up by name right now. Paste its link instead.", null, null, Now(), CancellationToken.None);
             await RestoreEndedAsync(request);
 
             return false;
         }
 
-        SpotifyAlbum? album;
+        SpotifyAlbum? album = null;
+        var fromSpotify = false;
+        var answered = false;
+        TimeSpan? wait = null;
 
-        try
+        if (spotify)
         {
-            album = await _spotify.FindAlbumAsync(request.Artist!, request.Title!, CancellationToken.None);
+            try
+            {
+                album = await _spotify.FindAlbumAsync(request.Artist!, request.Title!, CancellationToken.None);
+                fromSpotify = album is not null;
+                answered = true;
+            }
+            catch (MusicSourceBusyException busy)
+            {
+                wait = busy.RetryAfter;
+            }
+            catch (HttpRequestException)
+            {
+            }
         }
-        catch (MusicSourceBusyException busy)
+
+        if (album is null && _deezer is not null)
         {
-            await _requests.RetryLaterAsync(request.RequestId, Now() + busy.RetryAfter, busy.Message, null, Now(), CancellationToken.None);
+            try
+            {
+                album = await _deezer.FindAlbumAsync(request.Artist!, request.Title!, CancellationToken.None);
+                answered = true;
+            }
+            catch (MusicSourceBusyException busy)
+            {
+                wait ??= busy.RetryAfter;
+            }
+            catch (HttpRequestException)
+            {
+            }
+        }
+
+        if (album is null && wait is { } later)
+        {
+            await _requests.RetryLaterAsync(request.RequestId, Now() + later, "The album lookup asked to wait.", null, Now(),
+                CancellationToken.None);
 
             return false;
         }
-        catch (HttpRequestException)
+
+        if (album is null && !answered)
         {
-            await FailedAsync(request, "Spotify didn't answer.", null, null);
+            await FailedAsync(request, "The album lookup didn't answer.", null, null);
 
             return false;
         }
@@ -220,13 +265,17 @@ public class MusicWorker
         if (album is null)
         {
             await _requests.FinishAsync(request.RequestId, MusicRequest.Unresolved,
-                "Not found on Spotify. Paste its Spotify link instead.", null, null, Now(), CancellationToken.None);
+                "Not found by name. Paste its link instead.", null, null, Now(), CancellationToken.None);
             await RestoreEndedAsync(request);
 
             return false;
         }
 
-        if (!await _requests.ResolveAsync(request.RequestId, album, Now(), CancellationToken.None))
+        var resolved = fromSpotify
+            ? await _requests.ResolveAsync(request.RequestId, album, Now(), CancellationToken.None)
+            : await _requests.ResolveLinkAsync(request.RequestId, album.Url, album.Name, album.Artist, Now(), CancellationToken.None);
+
+        if (!resolved)
         {
             await _requests.FinishAsync(request.RequestId, MusicRequest.Duplicate, "It's already waiting in line.", null, null, Now(),
                 CancellationToken.None);
@@ -236,7 +285,7 @@ public class MusicWorker
         }
 
         request.ResolvedUrl = album.Url;
-        request.SpotifyAlbumId = album.Id;
+        request.SpotifyAlbumId = fromSpotify ? album.Id : request.SpotifyAlbumId;
 
         return true;
     }
@@ -308,6 +357,9 @@ public class MusicWorker
     }
 
     private static string Log(List<string> lines) => string.Join('\n', lines.TakeLast(LogLines));
+
+    private async Task<bool> SpotifyWorksAsync() =>
+        _sources is null ? _spotify.IsConfigured : await _sources.SpotifyWorksAsync(CancellationToken.None);
 
     private DateTime Now() => DateTime.SpecifyKind(_time.GetUtcNow().UtcDateTime, DateTimeKind.Unspecified);
 }

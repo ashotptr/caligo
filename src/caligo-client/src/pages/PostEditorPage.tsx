@@ -25,7 +25,7 @@ const PostEditorPage = () => {
   const [reviewed, setReviewed] = useState<PickedContent | null>(null);
   const [status, setStatus] = useState<PostStatus | null>(null);
   const [scheduledFor, setScheduledFor] = useState<string | null>(null);
-  const [when, setWhen] = useState<'now' | 'schedule'>('now');
+  const [when, setWhen] = useState<'now' | 'schedule' | 'draft'>('now');
   const [publishAt, setPublishAt] = useState('');
   const [etag, setEtag] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
@@ -56,6 +56,8 @@ const PostEditorPage = () => {
     if (post.status === 'scheduled' && post.scheduledFor) {
       setWhen('schedule');
       setPublishAt(toLocalInput(parseServerDate(post.scheduledFor)));
+    } else if (post.status === 'draft') {
+      setWhen('draft');
     }
   }, [id, fetchPost]);
 
@@ -80,7 +82,8 @@ const PostEditorPage = () => {
     }
   }, [reviewedContent]);
 
-  const canSchedule = !isEditing || status === 'scheduled';
+  const canSchedule = !isEditing || status === 'scheduled' || status === 'draft';
+  const canDraft = !isEditing || status === 'draft';
 
   const chooseSchedule = () => {
     setWhen('schedule');
@@ -116,14 +119,21 @@ const PostEditorPage = () => {
       }
 
       schedule = fromLocalInput(publishAt);
-    } else if (status === 'scheduled') {
+    } else if (when === 'now' && (status === 'scheduled' || status === 'draft')) {
       schedule = new Date().toISOString();
     }
 
     setSaving(true);
 
     try {
-      const body = { title, content, tags, publishAt: schedule, contentId: reviewed?.contentId ?? null };
+      const body = {
+        title,
+        content,
+        tags,
+        publishAt: schedule,
+        contentId: reviewed?.contentId ?? null,
+        draft: !isEditing && when === 'draft'
+      };
 
       if (isEditing && id) {
         await updatePost({ id, body, etag }).unwrap();
@@ -150,7 +160,7 @@ const PostEditorPage = () => {
   const now = new Date();
   const submitLabel = saving
     ? 'Saving…'
-    : isEditing ? 'Save changes' : when === 'schedule' ? 'Schedule' : 'Publish';
+    : isEditing ? 'Save changes' : when === 'schedule' ? 'Schedule' : when === 'draft' ? 'Save draft' : 'Publish';
 
   return (
     <div className="editor-page">
@@ -214,6 +224,13 @@ const PostEditorPage = () => {
                 required={when === 'schedule'}
               />
             </label>
+
+            {canDraft && (
+              <label className="choice">
+                <input type="radio" name="when" checked={when === 'draft'} onChange={() => setWhen('draft')} />
+                {isEditing ? 'Keep as a draft' : 'Save as a draft'}
+              </label>
+            )}
 
             {status === 'scheduled' && scheduledFor && (
               <p className="hint">

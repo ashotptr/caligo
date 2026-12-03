@@ -34,7 +34,7 @@ const PostDetailPage = () => {
   const { post, etag } = loaded;
   const stats = statsResponse?.enabled ? statsResponse : null;
   const canEdit = user && (hasRole('Admin') || user.id === post.authorId);
-  const isScheduled = post.status === 'scheduled';
+  const isScheduled = post.status !== 'published';
 
   const handleDelete = async () => {
     if (!window.confirm('Delete this post permanently?')) return;
@@ -53,7 +53,11 @@ const PostDetailPage = () => {
     <article className="post-detail">
       <Link to="/" className="back-link">← All posts</Link>
 
-      {isScheduled && post.scheduledFor && (
+      {post.status === 'draft' && (
+        <p className="notice">Draft. Only you and admins can see it until it's published.</p>
+      )}
+
+      {post.status === 'scheduled' && post.scheduledFor && (
         <p className="notice">
           {parseServerDate(post.scheduledFor) > new Date()
             ? <>Scheduled: goes live on <strong>{formatDateTime(post.scheduledFor)}</strong>. Only you and admins can see it until then.</>

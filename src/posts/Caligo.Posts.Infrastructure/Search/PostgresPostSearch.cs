@@ -53,6 +53,7 @@ namespace Caligo.Posts.Infrastructure.Search
                         .Where(u => u.Id == p.AuthorId)
                         .Select(u => u.UserName ?? "Unknown")
                         .FirstOrDefault() ?? "Unknown",
+                    AuthorId = p.AuthorId,
                     Tags = p.Tags.ToList(),
                     Status = p.Status,
                     ScheduledFor = p.ScheduledFor

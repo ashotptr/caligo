@@ -4,7 +4,7 @@ export interface PagedResult<T> {
   hasMore: boolean;
 }
 
-export type PostStatus = 'published' | 'scheduled';
+export type PostStatus = 'published' | 'scheduled' | 'draft';
 
 export interface PostSummary {
   id: number;

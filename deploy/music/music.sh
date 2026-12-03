@@ -16,6 +16,8 @@ usage: bash deploy/music/music.sh <dev|prod> <command>
   pause | resume     stop or restart all music downloads
   status             show the schedule and what is waiting
   scan               look for new albums by the watched artists now
+  post-draft <user name or email> <title> < text.md
+                     save a post as that person's draft
 EOF
     exit 1
 }
@@ -65,6 +67,10 @@ case "$action" in
         ;;
     pause | resume | status | scan)
         api "music-$action"
+        ;;
+    post-draft)
+        [ "$#" -eq 4 ] || usage
+        api post-draft "$3" "$4"
         ;;
     *)
         usage

@@ -27,6 +27,8 @@ public class NewReleaseScanner
     private readonly MusicRequestService _requests;
     private readonly MusicRules _rules;
     private readonly TimeProvider _time;
+    private readonly MusicSources? _sources;
+    private readonly IDeezerCatalog? _deezer;
 
     public NewReleaseScanner(
         IArtistWatchStore watch,
@@ -34,7 +36,9 @@ public class NewReleaseScanner
         ISpotifyCatalog spotify,
         MusicRequestService requests,
         MusicRules rules,
-        TimeProvider time)
+        TimeProvider time,
+        MusicSources? sources = null,
+        IDeezerCatalog? deezer = null)
     {
         _watch = watch;
         _worker = worker;
@@ -42,6 +46,8 @@ public class NewReleaseScanner
         _requests = requests;
         _rules = rules;
         _time = time;
+        _sources = sources;
+        _deezer = deezer;
     }
 
     public async Task<Result<IReadOnlyList<WatchedArtistDto>>> ArtistsAsync(Caller caller, CancellationToken cancellationToken = default)
@@ -83,7 +89,7 @@ public class NewReleaseScanner
 
     public async Task<bool> ScanIfDueAsync(CancellationToken cancellationToken = default)
     {
-        if (!_rules.NewReleasesEnabled || !_spotify.IsConfigured)
+        if (!_rules.NewReleasesEnabled || (!_spotify.IsConfigured && _deezer is null))
         {
             return false;
         }
@@ -108,7 +114,9 @@ public class NewReleaseScanner
             return await SavedAsync(new ScanResultDto(false, "New releases are switched off.", 0, 0, Array.Empty<string>()));
         }
 
-        if (!_spotify.IsConfigured)
+        var spotify = _sources is null ? _spotify.IsConfigured : await _sources.SpotifyWorksAsync(cancellationToken);
+
+        if (!spotify && _deezer is null)
         {
             return await SavedAsync(new ScanResultDto(false, "Spotify keys aren't set up.", 0, 0, Array.Empty<string>()));
         }
@@ -136,12 +144,24 @@ public class NewReleaseScanner
             try
             {
                 checkedArtists++;
-                watch.SpotifyArtistId ??= (await _spotify.FindArtistAsync(artist.Name, cancellationToken))?.Id;
+
+                SpotifyArtist? source;
+
+                if (spotify)
+                {
+                    watch.SpotifyArtistId ??= (await _spotify.FindArtistAsync(artist.Name, cancellationToken))?.Id;
+                    source = watch.SpotifyArtistId is { } spotifyId ? new SpotifyArtist(spotifyId, artist.Name) : null;
+                }
+                else
+                {
+                    source = await _deezer!.FindArtistAsync(artist.Name, cancellationToken);
+                }
+
                 watch.LastCheckedAt = Now();
 
-                if (watch.SpotifyArtistId is null)
+                if (source is null)
                 {
-                    watch.Message = "No artist with exactly this name on Spotify.";
+                    watch.Message = spotify ? "No artist with exactly this name on Spotify." : "No artist with exactly this name.";
                 }
                 else if (watch.WatchingSince is null)
                 {
@@ -150,7 +170,10 @@ public class NewReleaseScanner
                 }
                 else
                 {
-                    var fresh = (await _spotify.ArtistAlbumsAsync(watch.SpotifyArtistId, cancellationToken))
+                    var albums = spotify
+                        ? await _spotify.ArtistAlbumsAsync(source.Id, cancellationToken)
+                        : await _deezer!.ArtistAlbumsAsync(source, cancellationToken);
+                    var fresh = albums
                         .Select(album => (Album: album, Day: MusicArtistWatch.ReleaseDay(album.ReleaseDate)))
                         .Where(item => item.Day >= watch.WatchingSince)
                         .OrderBy(item => item.Day)
@@ -164,7 +187,12 @@ public class NewReleaseScanner
                             break;
                         }
 
-                        if (await _watch.AlbumKnownAsync(album.Name, album.Artist, album.Id, cancellationToken))
+                        var known = spotify
+                            ? await _watch.AlbumKnownAsync(album.Name, album.Artist, album.Id, cancellationToken)
+                            : await _watch.RequestedAsync(album.Name, album.Artist, album.Url, cancellationToken)
+                                || await _watch.AlbumKnownAsync(album.Name, album.Artist, album.Url, cancellationToken);
+
+                        if (known)
                         {
                             continue;
                         }
@@ -176,7 +204,7 @@ public class NewReleaseScanner
                                 Priority = MusicRequest.PriorityNewReleases,
                                 Query = album.Url,
                                 ResolvedUrl = album.Url,
-                                SpotifyAlbumId = album.Id,
+                                SpotifyAlbumId = spotify ? album.Id : null,
                                 Title = album.Name,
                                 Artist = album.Artist,
                                 RequestedBy = MusicRequest.Curator,
@@ -207,7 +235,7 @@ public class NewReleaseScanner
             }
             catch (HttpRequestException)
             {
-                stopped = "Stopped early: Spotify didn't answer.";
+                stopped = spotify ? "Stopped early: Spotify didn't answer." : "Stopped early: the music lookup didn't answer.";
 
                 break;
             }

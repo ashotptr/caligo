@@ -33,6 +33,14 @@ namespace Caligo.Posts.Infrastructure.Persistence
             return await PageAsync(query, cursor, limit, cancellationToken);
         }
 
+        public Task<PagedResult<PostSummaryDto>> GetDraftPageAsync(
+            PostCursor? cursor, int limit, string? authorId, CancellationToken cancellationToken = default)
+        {
+            var query = _context.BlogPosts.AsNoTracking().Where(p => p.Status == PostStatus.Draft);
+
+            return PageAsync(authorId is null ? query : query.Where(p => p.AuthorId == authorId), cursor, limit, cancellationToken);
+        }
+
         public Task<PagedResult<PostSummaryDto>> GetPageForContentAsync(
             int contentId, PostCursor? cursor, int limit, CancellationToken cancellationToken = default) =>
             PageAsync(
@@ -236,6 +244,7 @@ namespace Caligo.Posts.Infrastructure.Persistence
                     .Where(u => u.Id == p.AuthorId)
                     .Select(u => u.UserName ?? "Unknown")
                     .FirstOrDefault() ?? "Unknown",
+                AuthorId = p.AuthorId,
                 Tags = p.Tags.ToList(),
                 Status = p.Status,
                 ScheduledFor = p.ScheduledFor,
@@ -249,15 +258,19 @@ namespace Caligo.Posts.Infrastructure.Persistence
             Excerpt = Excerpt.From(row.Content),
             PublishedDate = row.PublishedDate,
             AuthorName = row.AuthorName,
+            AuthorId = row.AuthorId,
             Tags = row.Tags,
             Status = StatusName(row.Status),
             ScheduledFor = row.ScheduledFor,
             ContentId = row.ContentId
         };
 
-        internal static string StatusName(PostStatus status) => status == PostStatus.Scheduled
-            ? PostStatuses.Scheduled
-            : PostStatuses.Published;
+        internal static string StatusName(PostStatus status) => status switch
+        {
+            PostStatus.Scheduled => PostStatuses.Scheduled,
+            PostStatus.Draft => PostStatuses.Draft,
+            _ => PostStatuses.Published
+        };
 
         internal sealed class PostRow
         {
@@ -266,6 +279,7 @@ namespace Caligo.Posts.Infrastructure.Persistence
             public string Content { get; init; } = string.Empty;
             public DateTime PublishedDate { get; init; }
             public string AuthorName { get; init; } = string.Empty;
+            public string? AuthorId { get; init; }
             public List<string> Tags { get; init; } = new();
             public PostStatus Status { get; init; }
             public DateTime? ScheduledFor { get; init; }

@@ -12,6 +12,9 @@ public interface IPostRepository
     Task<PagedResult<PostSummaryDto>> GetPageForContentAsync(
         int contentId, PostCursor? cursor, int limit, CancellationToken cancellationToken = default);
 
+    Task<PagedResult<PostSummaryDto>> GetDraftPageAsync(
+        PostCursor? cursor, int limit, string? authorId, CancellationToken cancellationToken = default);
+
     Task<PostDetailDto?> GetDetailAsync(int id, CancellationToken cancellationToken = default);
 
     Task<PostHeader?> GetHeaderAsync(int id, CancellationToken cancellationToken = default);

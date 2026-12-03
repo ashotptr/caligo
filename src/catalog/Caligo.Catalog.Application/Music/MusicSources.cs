@@ -2,7 +2,7 @@ using Caligo.Catalog.Application.Abstractions;
 
 namespace Caligo.Catalog.Application.Music;
 
-public record MusicSourcesDto(bool Spotify, bool Jamendo);
+public record MusicSourcesDto(bool Spotify, bool Jamendo, bool Deezer = false);
 
 public sealed record SourceCheck(bool Working, DateTimeOffset CheckedAt);
 
@@ -11,6 +11,8 @@ public class MusicSourceChecks
     public SemaphoreSlim Gate { get; } = new(1, 1);
 
     public SourceCheck? Spotify { get; set; }
+
+    public SourceCheck? Deezer { get; set; }
 }
 
 public class MusicSources
@@ -23,26 +25,37 @@ public class MusicSources
     private readonly IJamendoCatalog _jamendo;
     private readonly MusicSourceChecks _checks;
     private readonly TimeProvider _time;
+    private readonly IDeezerCatalog? _deezer;
 
-    public MusicSources(ISpotifyCatalog spotify, IJamendoCatalog jamendo, MusicSourceChecks checks, TimeProvider time)
+    public MusicSources(
+        ISpotifyCatalog spotify, IJamendoCatalog jamendo, MusicSourceChecks checks, TimeProvider time, IDeezerCatalog? deezer = null)
     {
         _spotify = spotify;
         _jamendo = jamendo;
         _checks = checks;
         _time = time;
+        _deezer = deezer;
     }
 
     public async Task<MusicSourcesDto> CheckAsync(CancellationToken cancellationToken = default) =>
-        new(await SpotifyWorksAsync(cancellationToken), _jamendo.IsConfigured);
+        new(await SpotifyWorksAsync(cancellationToken), _jamendo.IsConfigured, await DeezerWorksAsync(cancellationToken));
 
-    public async Task<bool> SpotifyWorksAsync(CancellationToken cancellationToken = default)
+    public Task<bool> SpotifyWorksAsync(CancellationToken cancellationToken = default) =>
+        _spotify.IsConfigured
+            ? WorksAsync(() => _checks.Spotify, check => _checks.Spotify = check,
+                () => _spotify.FindArtistAsync(Probe, CancellationToken.None), cancellationToken)
+            : Task.FromResult(false);
+
+    public Task<bool> DeezerWorksAsync(CancellationToken cancellationToken = default) =>
+        _deezer is { } deezer
+            ? WorksAsync(() => _checks.Deezer, check => _checks.Deezer = check,
+                () => deezer.FindArtistAsync(Probe, CancellationToken.None), cancellationToken)
+            : Task.FromResult(false);
+
+    private async Task<bool> WorksAsync(
+        Func<SourceCheck?> last, Action<SourceCheck> save, Func<Task> probe, CancellationToken cancellationToken)
     {
-        if (!_spotify.IsConfigured)
-        {
-            return false;
-        }
-
-        if (Known() is { } known)
+        if (Known(last()) is { } known)
         {
             return known;
         }
@@ -51,14 +64,14 @@ public class MusicSources
 
         try
         {
-            if (Known() is { } again)
+            if (Known(last()) is { } again)
             {
                 return again;
             }
 
-            var working = await AnswersAsync();
+            var working = await AnswersAsync(probe);
 
-            _checks.Spotify = new SourceCheck(working, _time.GetUtcNow());
+            save(new SourceCheck(working, _time.GetUtcNow()));
 
             return working;
         }
@@ -68,14 +81,14 @@ public class MusicSources
         }
     }
 
-    private bool? Known() =>
-        _checks.Spotify is { } check && _time.GetUtcNow() - check.CheckedAt < Fresh ? check.Working : null;
+    private bool? Known(SourceCheck? check) =>
+        check is { } last && _time.GetUtcNow() - last.CheckedAt < Fresh ? last.Working : null;
 
-    private async Task<bool> AnswersAsync()
+    private static async Task<bool> AnswersAsync(Func<Task> probe)
     {
         try
         {
-            await _spotify.FindArtistAsync(Probe, CancellationToken.None);
+            await probe();
 
             return true;
         }

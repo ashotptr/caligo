@@ -61,6 +61,7 @@ COPY --chmod=755 deploy/caligo/entrypoint.sh /usr/local/bin/caligo-entrypoint
 COPY --chmod=755 deploy/caligo/cgi/radio_rotation /root/CaligoEngine/cgi_bin/radio_rotation
 COPY --chmod=755 deploy/caligo/cgi/music_admin /root/CaligoEngine/cgi_bin/music_admin
 COPY --chmod=755 deploy/caligo/cgi/licensed_fetch /root/CaligoEngine/cgi_bin/licensed_fetch
+COPY --chmod=755 deploy/caligo/cgi/album_fetch /root/CaligoEngine/cgi_bin/album_fetch
 COPY deploy/caligo/page/harden.py /tmp/harden.py
 
 RUN python3 /tmp/harden.py /root/CaligoEngine/public_html/index.html \

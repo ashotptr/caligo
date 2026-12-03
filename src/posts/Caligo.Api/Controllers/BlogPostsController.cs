@@ -28,10 +28,13 @@ public class BlogPostsController : ApiControllerBase
         [FromQuery] int limit = PostService.DefaultPageSize,
         [FromQuery] bool mine = false,
         [FromQuery] int? contentId = null,
+        [FromQuery] bool drafts = false,
         CancellationToken cancellationToken = default) =>
         Respond(contentId is { } reviewed
             ? await _posts.GetReviewsAsync(reviewed, cursor, limit, cancellationToken)
-            : await _posts.GetPageAsync(cursor, limit, mine, CurrentCaller(), cancellationToken));
+            : drafts
+                ? await _posts.GetDraftsAsync(cursor, limit, CurrentCaller(), cancellationToken)
+                : await _posts.GetPageAsync(cursor, limit, mine, CurrentCaller(), cancellationToken));
 
     [HttpGet("{id}")]
     public async Task<IActionResult> GetBlogPost(int id, CancellationToken cancellationToken)
@@ -105,7 +108,7 @@ public class BlogPostsController : ApiControllerBase
         Ok(await _claps.AuditAsync(postId, cancellationToken));
 
     private static WritePostCommand ToCommand(BlogPostDto dto) =>
-        new(dto.Title, dto.Content, dto.Tags, dto.PublishAt?.UtcDateTime, ContentId: dto.ContentId);
+        new(dto.Title, dto.Content, dto.Tags, dto.PublishAt?.UtcDateTime, ContentId: dto.ContentId, Draft: dto.Draft);
 
     private ViewContext CurrentView() => new(
         Request.Headers.Referer.ToString() is { Length: > 0 } referrer ? referrer : null,

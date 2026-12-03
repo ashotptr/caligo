@@ -12,6 +12,7 @@ public class NewReleaseTests
     private readonly Mock<IArtistWatchStore> _watch = new();
     private readonly Mock<IMusicWorkerStore> _worker = new();
     private readonly Mock<ISpotifyCatalog> _spotify = new();
+    private readonly Mock<IDeezerCatalog> _deezer = new();
     private readonly Mock<IMusicRequestStore> _requests = new();
     private readonly Mock<IMusicRemovalStore> _removalStore = new();
     private readonly Mock<ICatalogViewer> _viewer = new();
@@ -36,7 +37,7 @@ public class NewReleaseTests
                  });
     }
 
-    private NewReleaseScanner Scanner()
+    private NewReleaseScanner Scanner(bool withDeezer = false)
     {
         var engine = new Mock<Caligo.Catalog.Application.Abstractions.ICaligoEngine>();
         var sync = new Mock<IMusicSync>();
@@ -45,7 +46,8 @@ public class NewReleaseTests
             new MusicRemovalService(_removalStore.Object, engine.Object, _viewer.Object, sync.Object, _time),
             Mock.Of<IPendingMusic>(), engine.Object, _viewer.Object, sync.Object, _time);
 
-        return new NewReleaseScanner(_watch.Object, _worker.Object, _spotify.Object, requests, _rules, _time);
+        return new NewReleaseScanner(_watch.Object, _worker.Object, _spotify.Object, requests, _rules, _time,
+            deezer: withDeezer ? _deezer.Object : null);
     }
 
     private static SpotifyAlbum Album(string id, string name, string date) =>
@@ -112,5 +114,31 @@ public class NewReleaseTests
 
         Assert.StartsWith("Stopped early", result.Summary);
         _spotify.Verify(s => s.FindArtistAsync("Other", It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task WithoutSpotify_DeezerFindsTheNewAlbums_AndNeverAsksTwice()
+    {
+        _spotify.Setup(s => s.IsConfigured).Returns(false);
+        var watch = new MusicArtistWatch { ArtistId = 1, WatchingSince = new DateOnly(2026, 10, 1) };
+        var artist = new SpotifyArtist("27", "Band");
+        _watch.Setup(w => w.ListAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new[] { new WatchedArtist(1, "Band", watch) });
+        _deezer.Setup(d => d.FindArtistAsync("Band", It.IsAny<CancellationToken>())).ReturnsAsync(artist);
+        _deezer.Setup(d => d.ArtistAlbumsAsync(artist, It.IsAny<CancellationToken>())).ReturnsAsync(new[]
+        {
+            new SpotifyAlbum("10", "Asked", "Band", "https://www.deezer.com/album/10", "2026-10-05", 0, "album"),
+            new SpotifyAlbum("11", "Fresh", "Band", "https://www.deezer.com/album/11", "2026-11-02", 0, "single"),
+            new SpotifyAlbum("12", "Old", "Band", "https://www.deezer.com/album/12", "2025-01-01", 0, "album")
+        });
+        _watch.Setup(w => w.RequestedAsync("Asked", "Band", "https://www.deezer.com/album/10", It.IsAny<CancellationToken>()))
+              .ReturnsAsync(true);
+
+        var result = await Scanner(withDeezer: true).ScanAsync();
+
+        Assert.Equal(1, result.Queued);
+        Assert.Equal(("https://www.deezer.com/album/11", "Fresh", (string?)null),
+            (_queued.Single().ResolvedUrl, _queued.Single().Title, _queued.Single().SpotifyAlbumId));
+        Assert.Null(_saved.Single().SpotifyArtistId);
+        _spotify.Verify(s => s.FindArtistAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

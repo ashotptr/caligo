@@ -37,6 +37,23 @@ public static partial class MusicLines
         return lines;
     }
 
+    public static string? ReleaseLink(string? text)
+    {
+        var line = text?.Trim() ?? string.Empty;
+        var spotify = SpotifyLink().Match(line);
+
+        if (spotify.Success)
+        {
+            return $"https://open.spotify.com/{spotify.Groups["kind"].Value.ToLowerInvariant()}/{spotify.Groups["id"].Value}";
+        }
+
+        var deezer = DeezerLink().Match(line);
+
+        return deezer.Success
+            ? $"https://www.deezer.com/{deezer.Groups["kind"].Value.ToLowerInvariant()}/{deezer.Groups["id"].Value}"
+            : null;
+    }
+
     public static MusicLine Classify(int number, string line)
     {
         var link = SpotifyLink().Match(line);
@@ -68,6 +85,9 @@ public static partial class MusicLines
 
     [GeneratedRegex(@"^(?:https?://open\.spotify\.com/(?:intl-[a-z]{2}(?:-[a-z]{2})?/)?|spotify:)(?<kind>album|track|playlist)[/:](?<id>[A-Za-z0-9]{10,40})(?:[/?#].*)?$", RegexOptions.IgnoreCase)]
     private static partial Regex SpotifyLink();
+
+    [GeneratedRegex(@"^https?://(?:www\.)?deezer\.com/(?:[a-z]{2}/)?(?<kind>album|track|playlist)/(?<id>[0-9]{1,20})(?:[/?#].*)?$", RegexOptions.IgnoreCase)]
+    private static partial Regex DeezerLink();
 
     [GeneratedRegex(@"^(?<artist>.+?)\s+[-–—]\s+(?<album>.+)$")]
     private static partial Regex ArtistDashAlbum();

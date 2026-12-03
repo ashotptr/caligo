@@ -29,6 +29,9 @@ public interface IMusicRequestStore
 
     Task<bool> ResolveAsync(int requestId, SpotifyAlbum album, DateTime now, CancellationToken cancellationToken = default);
 
+    Task<bool> ResolveLinkAsync(
+        int requestId, string url, string title, string artist, DateTime now, CancellationToken cancellationToken = default);
+
     Task ProgressAsync(int requestId, FetchProgress progress, string log, DateTime now, CancellationToken cancellationToken = default);
 
     Task FinishAsync(int requestId, string status, string message, FetchOutcome? outcome, string? log, DateTime now,

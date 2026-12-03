@@ -3,7 +3,7 @@ import contextlib
 import logging
 import time
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Path, Query, Request
@@ -277,6 +277,24 @@ def release_details(request: Request, kind: Literal["album", "single"],
     if info is None or not info["summary"]:
         raise HTTPException(404, "Nothing is known about this release yet.")
     return source_view(info)
+
+
+@app.get("/news/recent")
+def recent_news(request: Request, since: datetime, until: datetime | None = None,
+                limit: Annotated[int, Query(ge=1, le=50)] = 10):
+    when = func.coalesce(artist_news.c.published_at, artist_news.c.found_at)
+    window = when >= since if until is None else (when >= since) & (when < until)
+    with ml(request).engine.connect() as connection:
+        rows = connection.execute(select(artist_news).where(window)
+                                  .order_by(when.desc(), artist_news.c.id.desc()).limit(limit * 3)).mappings().all()
+    seen, news = set(), []
+    for row in rows:
+        if row["link"] in seen:
+            continue
+        seen.add(row["link"])
+        news.append({"artistId": row["artist_id"], "title": row["title"], "link": row["link"], "source": row["source"],
+                     "publishedAt": row["published_at"].isoformat() if row["published_at"] else None})
+    return news[:limit]
 
 
 @app.get("/info/artists")

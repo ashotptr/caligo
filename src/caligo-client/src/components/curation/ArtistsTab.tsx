@@ -34,7 +34,7 @@ const ArtistsTab = () => {
       </p>
 
       {schedule && !schedule.newReleasesEnabled && <p className="status-line">Not available right now.</p>}
-      {schedule && schedule.newReleasesEnabled && !schedule.spotifyReady && <p className="status-line">Not available right now.</p>}
+      {schedule && schedule.newReleasesEnabled && !schedule.spotifyReady && !schedule.deezerReady && <p className="status-line">Not available right now.</p>}
 
       <div className="album-actions">
         <button type="button" className="btn-secondary" disabled={scanning} onClick={scanNow}>{scanning ? 'Checking...' : 'Check now'}</button>

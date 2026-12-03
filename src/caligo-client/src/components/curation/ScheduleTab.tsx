@@ -49,7 +49,7 @@ const ScheduleTab = () => {
           Waiting: {schedule.waitingNow} single adds and restores, {schedule.waitingLists} list albums, {schedule.waitingNewReleases} new releases.
         </li>
         <li>
-          {schedule.spotifyReady
+          {schedule.spotifyReady || schedule.deezerReady
             ? '"Artist - Album" lines can be looked up.'
             : 'Only Spotify links in lists can be downloaded right now.'}
         </li>

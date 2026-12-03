@@ -19,6 +19,7 @@ public class MusicBatchTests
     private readonly Mock<IMusicRemovalStore> _removalStore = new();
     private readonly Mock<IMusicWorkerStore> _worker = new();
     private readonly Mock<ISpotifyCatalog> _spotify = new();
+    private readonly Mock<IDeezerCatalog> _deezer = new();
     private readonly Mock<ICaligoEngine> _engine = new();
     private readonly Mock<ICatalogViewer> _viewer = new();
     private readonly Mock<IMusicSync> _sync = new();
@@ -51,9 +52,9 @@ public class MusicBatchTests
     private MusicBatchService Batch() =>
         new(Requests(), _requests.Object, _worker.Object, _spotify.Object, _viewer.Object, Rules, _time);
 
-    private MusicWorker Worker() =>
+    private MusicWorker Worker(bool withDeezer = false) =>
         new(_requests.Object, _removalStore.Object, _worker.Object, Requests(), _engine.Object, _spotify.Object, _requesters.Object,
-            _disk.Object, _sync.Object, Rules, _time);
+            _disk.Object, _sync.Object, Rules, _time, deezer: withDeezer ? _deezer.Object : null);
 
     private static async IAsyncEnumerable<string> Lines(params string[] lines)
     {
@@ -157,7 +158,7 @@ public class MusicBatchTests
         var album = new SpotifyAlbum("6dVIqQ8qmQ5GBnJ9shOYGE", "OK Computer", "Radiohead", "https://open.spotify.com/album/6dVIqQ8qmQ5GBnJ9shOYGE", "1997-05-21", 12, "album");
         _spotify.Setup(s => s.FindAlbumAsync("Radiohead", "OK Computer", It.IsAny<CancellationToken>())).ReturnsAsync(album);
         _requests.Setup(s => s.ResolveAsync(5, album, It.IsAny<DateTime>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
-        _engine.Setup(e => e.RequestSongAsync("ashot", album.Url, It.IsAny<CancellationToken>()))
+        _engine.Setup(e => e.AlbumFetchAsync("ashot", album.Url, true, It.IsAny<CancellationToken>()))
                .Returns(Lines("SUCCESS. Album ready at: radiohead-ok-computer"));
 
         await Worker().RunOnceAsync(CancellationToken.None);
@@ -181,5 +182,41 @@ public class MusicBatchTests
 
         _requests.Verify(s => s.FinishAsync(6, MusicRequest.Unresolved, It.IsAny<string>(), null, null, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()));
         _engine.Verify(e => e.RequestSongAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task WhenSpotifyIsDown_ANamedAlbumIsFoundOnDeezer_AndFetchedFromItsLink()
+    {
+        _requests.SetupSequence(s => s.ClaimAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<short>(), It.IsAny<CancellationToken>()))
+                 .ReturnsAsync(new MusicRequest
+                 {
+                     RequestId = 7, Source = MusicRequest.ListSource, Priority = MusicRequest.PriorityLists, Query = "Daft Punk - Discovery",
+                     Artist = "Daft Punk", Title = "Discovery", RequestedBy = "identity-writer", OwnerName = "ashot", Attempts = 1
+                 });
+        var album = new SpotifyAlbum("302127", "Discovery", "Daft Punk", "https://www.deezer.com/album/302127", null, 14, "album");
+        _deezer.Setup(d => d.FindAlbumAsync("Daft Punk", "Discovery", It.IsAny<CancellationToken>())).ReturnsAsync(album);
+        _requests.Setup(s => s.ResolveLinkAsync(7, album.Url, "Discovery", "Daft Punk", It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+                 .ReturnsAsync(true);
+        _engine.Setup(e => e.AlbumFetchAsync("ashot", album.Url, false, It.IsAny<CancellationToken>()))
+               .Returns(Lines("SUCCESS. Album ready at: daft-punk-discovery"));
+
+        await Worker(withDeezer: true).RunOnceAsync(CancellationToken.None);
+
+        _requests.Verify(s => s.FinishAsync(7, MusicRequest.AwaitingApproval, It.IsAny<string>(), It.IsAny<FetchOutcome>(), It.IsAny<string>(),
+            It.IsAny<DateTime>(), It.IsAny<CancellationToken>()));
+        _requests.Verify(s => s.ResolveAsync(It.IsAny<int>(), It.IsAny<SpotifyAlbum>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        _spotify.Verify(s => s.FindAlbumAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("https://open.spotify.com/intl-de/album/6dVIqQ8qmQ5GBnJ9shOYGE?si=x", "https://open.spotify.com/album/6dVIqQ8qmQ5GBnJ9shOYGE")]
+    [InlineData("spotify:track:6rqhFgbbKwnb9MLmUQDhG6", "https://open.spotify.com/track/6rqhFgbbKwnb9MLmUQDhG6")]
+    [InlineData("https://www.deezer.com/en/album/302127", "https://www.deezer.com/album/302127")]
+    [InlineData("Daft Punk One More Time", null)]
+    [InlineData("https://example.test/album/1", null)]
+    public void ReleaseLinks_AreRecognisedAndTidied(string text, string? link)
+    {
+        Assert.Equal(link, MusicLines.ReleaseLink(text));
     }
 }

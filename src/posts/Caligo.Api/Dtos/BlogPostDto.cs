@@ -10,4 +10,5 @@ public class BlogPostDto
     public List<string> Tags { get; set; } = new List<string>();
     public DateTimeOffset? PublishAt { get; set; }
     public int? ContentId { get; set; }
+    public bool Draft { get; set; }
 }

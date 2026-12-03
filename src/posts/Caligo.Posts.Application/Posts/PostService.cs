@@ -11,7 +11,8 @@ public record WritePostCommand(
     IReadOnlyList<string>? Tags,
     DateTime? PublishAt = null,
     int? ExpectedVersion = null,
-    int? ContentId = null);
+    int? ContentId = null,
+    bool Draft = false);
 
 public class PostService
 {
@@ -30,6 +31,7 @@ public class PostService
     private readonly TimeProvider _time;
     private readonly PostingRules _rules;
     private readonly IContentLookup _contents;
+    private readonly IAuthorNames? _names;
 
     public PostService(
         IPostRepository posts,
@@ -38,7 +40,8 @@ public class PostService
         IAnalyticsPublisher analytics,
         TimeProvider time,
         PostingRules rules,
-        IContentLookup contents)
+        IContentLookup contents,
+        IAuthorNames? names = null)
     {
         _posts = posts;
         _cache = cache;
@@ -47,6 +50,7 @@ public class PostService
         _time = time;
         _rules = rules;
         _contents = contents;
+        _names = names;
     }
 
     public async Task<Result<PagedResult<PostSummaryDto>>> GetPageAsync(
@@ -77,6 +81,22 @@ public class PostService
             cancellationToken);
 
         return Result<PagedResult<PostSummaryDto>>.Ok(page ?? new PagedResult<PostSummaryDto>());
+    }
+
+    public async Task<Result<PagedResult<PostSummaryDto>>> GetDraftsAsync(
+        string? cursor, int limit, Caller caller, CancellationToken cancellationToken = default)
+    {
+        if (!caller.IsAuthenticated)
+        {
+            return Result<PagedResult<PostSummaryDto>>.Unauthorized();
+        }
+
+        limit = Math.Clamp(limit, 1, MaxPageSize);
+
+        var page = await _posts.GetDraftPageAsync(
+            PostCursor.TryDecode(cursor), limit, caller.IsAdministrator ? null : caller.UserId, cancellationToken);
+
+        return Result<PagedResult<PostSummaryDto>>.Ok(await WithContentTitlesAsync(page, cancellationToken));
     }
 
     public async Task<Result<PagedResult<PostSummaryDto>>> GetReviewsAsync(
@@ -145,7 +165,7 @@ public class PostService
         limit = Math.Clamp(limit, 1, MaxSearchResults);
 
         return Result<IReadOnlyList<PostSummaryDto>>.Ok(
-            await _search.SearchAsync(query.Trim(), limit, cancellationToken));
+            await WithAuthorNamesAsync(await _search.SearchAsync(query.Trim(), limit, cancellationToken), cancellationToken));
     }
 
     public async Task<Result<PostDetailDto>> CreateAsync(
@@ -162,6 +182,19 @@ public class PostService
         }
 
         var now = _time.GetUtcNow().UtcDateTime;
+
+        if (command.Draft)
+        {
+            var draft = BlogPost.Draft(command.Title, command.Content, command.Tags, caller.UserId, now);
+
+            draft.LinkToContent(command.ContentId);
+
+            _posts.Add(draft);
+
+            await _posts.SaveChangesAsync(cancellationToken);
+
+            return await DetailOfAsync(draft.Id, cancellationToken);
+        }
 
         if (command.PublishAt is { } publishAt && publishAt > now)
         {
@@ -336,6 +369,8 @@ public class PostService
     private async Task<PagedResult<PostSummaryDto>> WithContentTitlesAsync(
         PagedResult<PostSummaryDto> page, CancellationToken cancellationToken)
     {
+        await WithAuthorNamesAsync(page.Items, cancellationToken);
+
         var ids = page.Items.Where(p => p.ContentId is not null).Select(p => p.ContentId!.Value).Distinct().ToList();
 
         if (ids.Count == 0)
@@ -356,8 +391,48 @@ public class PostService
         return page;
     }
 
+    private async Task<IReadOnlyList<PostSummaryDto>> WithAuthorNamesAsync(
+        IReadOnlyList<PostSummaryDto> posts, CancellationToken cancellationToken)
+    {
+        var names = await NamesAsync(posts.Select(p => p.AuthorId), cancellationToken);
+
+        foreach (var post in posts)
+        {
+            post.AuthorName = Shown(post.AuthorId, post.AuthorName, names);
+        }
+
+        return posts;
+    }
+
+    private async Task<IReadOnlyDictionary<string, string>> NamesAsync(
+        IEnumerable<string?> authorIds, CancellationToken cancellationToken)
+    {
+        var ids = authorIds.OfType<string>().Distinct().ToList();
+
+        return _names is null || ids.Count == 0
+            ? new Dictionary<string, string>()
+            : await _names.GetAsync(ids, cancellationToken);
+    }
+
+    public static string Shown(string? authorId, string userName, IReadOnlyDictionary<string, string> names)
+    {
+        if (authorId is not null && names.TryGetValue(authorId, out var name) && !string.IsNullOrWhiteSpace(name))
+        {
+            return name;
+        }
+
+        var at = userName.IndexOf('@');
+
+        return at > 0 ? userName[..at] : userName;
+    }
+
     private async Task<PostDetailDto?> WithContentTitleAsync(PostDetailDto? detail, CancellationToken cancellationToken)
     {
+        if (detail is not null)
+        {
+            detail.AuthorName = Shown(detail.AuthorId, detail.AuthorName, await NamesAsync(new[] { detail.AuthorId }, cancellationToken));
+        }
+
         if (detail?.ContentId is not { } contentId)
         {
             return detail;

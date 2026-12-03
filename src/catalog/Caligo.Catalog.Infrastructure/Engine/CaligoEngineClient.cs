@@ -162,6 +162,10 @@ namespace Caligo.Catalog.Infrastructure.Engine
         public IAsyncEnumerable<string> LicensedFetchAsync(string request, CancellationToken cancellationToken = default) =>
             LinesAsync("cgi_bin/licensed_fetch", new StringContent(request, Encoding.UTF8, "application/json"), cancellationToken);
 
+        public IAsyncEnumerable<string> AlbumFetchAsync(
+            string user, string link, bool spotifyFirst, CancellationToken cancellationToken = default) =>
+            LinesAsync("cgi_bin/album_fetch", Json(new { query = link, owner = user, spotify = spotifyFirst }), cancellationToken);
+
         public async Task<IReadOnlyDictionary<string, IReadOnlyList<CaligoTrack>>> GetPlaylistsAsync(
             string user, CancellationToken cancellationToken = default)
         {

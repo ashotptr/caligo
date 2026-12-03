@@ -13,4 +13,6 @@ public interface IArtistWatchStore
     Task<bool> SetEnabledAsync(int artistId, bool enabled, CancellationToken cancellationToken = default);
 
     Task<bool> AlbumKnownAsync(string title, string artist, string spotifyAlbumId, CancellationToken cancellationToken = default);
+
+    Task<bool> RequestedAsync(string title, string artist, string link, CancellationToken cancellationToken = default);
 }

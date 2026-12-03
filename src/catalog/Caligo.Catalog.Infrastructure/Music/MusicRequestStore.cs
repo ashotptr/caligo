@@ -131,6 +131,25 @@ namespace Caligo.Catalog.Infrastructure.Music
             }
         }
 
+        public async Task<bool> ResolveLinkAsync(
+            int requestId, string url, string title, string artist, DateTime now, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                return await _db.MusicRequests
+                    .Where(r => r.RequestId == requestId)
+                    .ExecuteUpdateAsync(set => set
+                        .SetProperty(r => r.ResolvedUrl, url)
+                        .SetProperty(r => r.Title, title)
+                        .SetProperty(r => r.Artist, artist)
+                        .SetProperty(r => r.UpdatedAt, now), cancellationToken) == 1;
+            }
+            catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation)
+            {
+                return false;
+            }
+        }
+
         public Task ProgressAsync(
             int requestId, FetchProgress progress, string log, DateTime now, CancellationToken cancellationToken = default) =>
             _db.MusicRequests

@@ -119,6 +119,7 @@ export interface Schedule {
   waitingLists: number;
   waitingNewReleases: number;
   spotifyReady: boolean;
+  deezerReady: boolean;
   newReleasesEnabled: boolean;
   lastScanAt: string | null;
   lastScan: string | null;
@@ -127,6 +128,7 @@ export interface Schedule {
 export interface MusicSources {
   spotify: boolean;
   jamendo: boolean;
+  deezer: boolean;
 }
 
 export interface JamendoAlbum {

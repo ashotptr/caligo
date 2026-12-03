@@ -234,6 +234,7 @@ jobs:
         run: |
           python3 -I deploy/caligo/cgi/test_music_admin.py
           python3 -I deploy/caligo/cgi/test_licensed_fetch.py
+          python3 -I deploy/caligo/cgi/test_album_fetch.py
 
   streaming:
     name: Caligo streaming (C) - build and test

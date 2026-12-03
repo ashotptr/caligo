@@ -7,6 +7,8 @@ public static class PostStatuses
     public const string Published = "published";
 
     public const string Scheduled = "scheduled";
+
+    public const string Draft = "draft";
 }
 
 public class PostSummaryDto
@@ -16,6 +18,8 @@ public class PostSummaryDto
     public string Excerpt { get; set; } = string.Empty;
     public DateTime PublishedDate { get; set; }
     public string AuthorName { get; set; } = string.Empty;
+    [JsonIgnore]
+    public string? AuthorId { get; set; }
     public List<string> Tags { get; set; } = new();
     public string Status { get; set; } = PostStatuses.Published;
     public DateTime? ScheduledFor { get; set; }

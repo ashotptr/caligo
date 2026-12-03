@@ -1,0 +1,216 @@
+#!/root/CaligoEngine/venv/bin/python3
+import html
+import json
+import os
+import re
+import runpy
+import subprocess
+import sys
+import types
+import urllib.parse
+import urllib.request
+
+DOWNLOADER = os.path.join("cgi_bin", "downloader.py")
+UNSAFE = "; |&`$\"\\'<>"
+AGENT = "Mozilla/5.0"
+TIMEOUT = 20
+MAX_PAGE = 4 * 1024 * 1024
+MAX_QUERY = 2000
+COVER_HOSTS = ("scdn.co", "spotifycdn.com", "dzcdn.net")
+SPOTIFY = re.compile(
+    r"^(?:https?://open\.spotify\.com/(?:intl-[a-z]{2}(?:-[a-z]{2})?/)?|spotify:)"
+    r"(?P<kind>album|track|playlist)[/:](?P<id>[A-Za-z0-9]{22})(?:[/?#]|$)")
+DEEZER = re.compile(
+    r"^https?://(?:www\.)?deezer\.com/(?:[a-z]{2}/)?(?P<kind>album|track|playlist)/(?P<id>[0-9]{1,20})(?:[/?#]|$)")
+NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', re.S)
+
+
+def chunk(text):
+    data = text.encode("utf-8")
+    sys.stdout.buffer.write(b"%X\r\n%s\r\n" % (len(data), data))
+    sys.stdout.buffer.flush()
+
+
+def say(line):
+    chunk(line + "\n")
+
+
+def finish():
+    sys.stdout.buffer.write(b"0\r\n\r\n")
+    sys.stdout.buffer.flush()
+
+
+def clean(text):
+    return "".join("_" if character in UNSAFE else character for character in text)
+
+
+def fetch(url):
+    request = urllib.request.Request(url, headers={"User-Agent": AGENT, "Accept-Language": "en"})
+    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+        return response.read(MAX_PAGE).decode("utf-8", "replace")
+
+
+def meta(page, name):
+    match = re.search(r'<meta (?:property|name)="' + re.escape(name) + r'" content="([^"]*)"', page)
+    return html.unescape(match.group(1)).strip() if match else None
+
+
+def cover(url):
+    host = (urllib.parse.urlsplit(url or "").hostname or "").lower()
+    trusted = any(host == known or host.endswith("." + known) for known in COVER_HOSTS)
+    return url if url and url.startswith("https://") and trusted else None
+
+
+def biggest(images):
+    images = [image for image in images or [] if isinstance(image, dict) and image.get("url")]
+    return cover(max(images, key=lambda image: image.get("maxWidth") or 0)["url"]) if images else None
+
+
+def first_artist(names, main=None):
+    names = (names or "").strip()
+    if main and (names == main or names.startswith(main + ", ")):
+        return main
+    return names.split(", ")[0] if names else (main or "Unknown")
+
+
+def release(name, songs, cover_url=None):
+    if not name or not songs:
+        raise LookupError("no tracks were listed")
+    return types.SimpleNamespace(name=name, songs=songs, artist=songs[0].artist, album_name=name, cover_url=cover_url)
+
+
+def song(name, artist, album=None, cover_url=None):
+    if not name or not artist:
+        raise LookupError("the track has no name")
+    track = types.SimpleNamespace(name=name, artist=artist, album_name=album or name, cover_url=cover_url)
+    track.songs = [track]
+    return track
+
+
+def spotify_list(kind, item_id):
+    match = NEXT_DATA.search(fetch(f"https://open.spotify.com/embed/{kind}/{item_id}"))
+    if not match:
+        raise LookupError("the page had no track list")
+    entity = json.loads(match.group(1))["props"]["pageProps"]["state"]["data"]["entity"]
+    main = entity.get("subtitle") if kind == "album" else None
+    songs = [song(track["title"], first_artist(track.get("subtitle"), main), entity.get("name"))
+             for track in entity.get("trackList") or [] if isinstance(track, dict) and track.get("title")]
+    return release(entity.get("name") or entity.get("title"), songs, biggest((entity.get("visualIdentity") or {}).get("image")))
+
+
+def spotify_track(item_id):
+    page = fetch(f"https://open.spotify.com/track/{item_id}")
+    parts = [part.strip() for part in (meta(page, "og:description") or "").split("·")]
+    artist = first_artist(meta(page, "music:musician_description") or parts[0])
+    album = parts[1] if len(parts) > 2 else None
+    return song(meta(page, "og:title"), artist, album, cover(meta(page, "og:image")))
+
+
+def deezer(path):
+    data = json.loads(fetch(f"https://api.deezer.com/{path}"))
+    if not isinstance(data, dict) or "error" in data:
+        raise LookupError("Deezer did not know it")
+    return data
+
+
+def deezer_list(kind, item_id):
+    item = deezer(f"{kind}/{item_id}")
+    tracks = deezer(f"{kind}/{item_id}/tracks?limit=500").get("data") or []
+    songs = [song(track.get("title"), (track.get("artist") or {}).get("name"), item.get("title"))
+             for track in tracks if isinstance(track, dict) and track.get("title")]
+    return release(item.get("title"), songs, cover(item.get("cover_xl") or item.get("picture_xl")))
+
+
+def deezer_track(item_id):
+    track = deezer(f"track/{item_id}")
+    album = track.get("album") or {}
+    return song(track.get("title"), (track.get("artist") or {}).get("name"), album.get("title"), cover(album.get("cover_xl")))
+
+
+def lookup(url):
+    if match := SPOTIFY.match(url):
+        if match["kind"] == "track":
+            return spotify_track(match["id"])
+        return spotify_list(match["kind"], match["id"])
+    if match := DEEZER.match(url):
+        if match["kind"] == "track":
+            return deezer_track(match["id"])
+        return deezer_list(match["kind"], match["id"])
+    raise LookupError("this link can't be read")
+
+
+def patch(target, spotify_first):
+    original = target.from_url
+
+    def from_url(url, *args, **kwargs):
+        if spotify_first and SPOTIFY.match(url):
+            try:
+                return original(url, *args, **kwargs)
+            except Exception as error:
+                print(f"   Spotify did not answer ({type(error).__name__}), so the details come from its public page.")
+        return lookup(url)
+
+    target.from_url = staticmethod(from_url)
+
+
+def run(query, owner, spotify_first):
+    try:
+        from spotdl.types.album import Album
+        from spotdl.types.playlist import Playlist
+        from spotdl.types.song import Song
+    except ImportError:
+        print("FAILURE: The downloader is missing a library.")
+        return
+    for target in (Album, Playlist, Song):
+        patch(target, spotify_first)
+    sys.argv = [DOWNLOADER, query, owner]
+    runpy.run_path(DOWNLOADER, run_name="__main__")
+
+
+def read_request():
+    try:
+        length = int(os.environ.get("CONTENT_LENGTH") or 0)
+        request = json.loads(sys.stdin.buffer.read(length).decode("utf-8")) if 0 < length <= 64 * 1024 else {}
+    except (ValueError, UnicodeDecodeError):
+        request = {}
+    return request if isinstance(request, dict) else {}
+
+
+def main():
+    sys.stdout.buffer.write(
+        b"HTTP/1.1 200 OK\r\n"
+        b"Content-Type: text/plain; charset=utf-8\r\n"
+        b"Cache-Control: no-cache, no-transform\r\n"
+        b"X-Accel-Buffering: no\r\n"
+        b"Transfer-Encoding: chunked\r\n\r\n")
+
+    request = read_request()
+    query = clean(str(request.get("query") or "")).strip()[:MAX_QUERY]
+    owner = clean(str(request.get("owner") or "public")).strip()[:255] or "public"
+
+    if not query:
+        say("ERROR: No query provided")
+        finish()
+        return
+
+    first = "spotify" if request.get("spotify", True) is not False else "public"
+    environment = dict(os.environ)
+    environment["PATH"] = os.path.join(os.getcwd(), "venv", "bin") + os.pathsep + environment.get("PATH", "")
+
+    try:
+        with subprocess.Popen([sys.executable, os.path.abspath(__file__), "--run", query, owner, first],
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=environment) as child:
+            for line in child.stdout:
+                if line:
+                    chunk(line.decode("utf-8", "replace"))
+    except OSError:
+        say("ERROR: Failed to launch engine.")
+
+    finish()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 5 and sys.argv[1] == "--run":
+        run(sys.argv[2], sys.argv[3], sys.argv[4] == "spotify")
+    else:
+        main()

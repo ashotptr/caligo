@@ -10,6 +10,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Caligo.Api.Catalog;
 using Caligo.Api.Composition;
+using Caligo.Api.Digest;
 using Caligo.Api.Lab;
 using Caligo.Api.MachineLearning;
 using Caligo.Api.Media;
@@ -168,15 +169,20 @@ builder.Services.AddHostedService(provider => provider.GetRequiredService<MusicS
 builder.Services.AddScoped<IMusicRequesters, IdentityMusicRequesters>();
 builder.Services.AddHttpClient<ISpotifyCatalog, Caligo.Catalog.Infrastructure.Music.SpotifyCatalog>(http => http.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddHttpClient<IJamendoCatalog, Caligo.Catalog.Infrastructure.Music.JamendoCatalog>(http => http.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddHttpClient<IDeezerCatalog, Caligo.Catalog.Infrastructure.Music.DeezerCatalog>(http => http.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddHostedService<MusicWorkerService>();
 builder.Services.AddHostedService<SubscriptionRenewalService>();
 builder.Services.AddScoped<CaligoAccountImport>();
 builder.Services.AddScoped<DemoActivity>();
 builder.Services.Configure<DemoOptions>(builder.Configuration.GetSection(DemoOptions.SectionName));
 builder.Services.AddHostedService<DemoTrickleService>();
+builder.Services.Configure<DigestOptions>(builder.Configuration.GetSection(DigestOptions.SectionName));
+builder.Services.AddSingleton<WeeklyDigest>();
+builder.Services.AddHostedService(provider => provider.GetRequiredService<WeeklyDigest>());
 
 builder.Services.AddScoped<IBlogAccounts, IdentityBlogAccounts>();
 builder.Services.AddScoped<IContentLookup, CatalogContentLookup>();
+builder.Services.AddScoped<IAuthorNames, CatalogAuthorNames>();
 builder.Services.AddScoped<RadioHistory>();
 builder.Services.AddScoped<PlaybackQuality>();
 builder.Services.AddScoped<SiteActivityReport>();

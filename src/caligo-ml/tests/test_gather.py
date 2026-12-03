@@ -1,6 +1,7 @@
 import json
 import urllib.error
 import urllib.parse
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -120,6 +121,36 @@ def test_news_keeps_whole_word_matches_once(state):
         news = connection.execute(select(artist_news)).mappings().all()
     assert [(row["artist_id"], row["title"]) for row in news] == [(7, "Band announces a new tour")]
     assert result == {"feeds": 1, "matches": 1, "failed": 0}
+
+
+def test_recent_news_lists_each_headline_once_from_the_given_time(state, database, tmp_path, monkeypatch):
+    gather.gather_news(state, get=web([]))
+    found = datetime(2026, 12, 1, 11, tzinfo=UTC)
+    with state.engine.begin() as connection:
+        connection.execute(artist_news.insert(), [
+            {"artist_id": 8, "title": "Band announces a new tour", "link": "https://news.example.test/1",
+             "source": "news.example.test", "published_at": datetime(2026, 12, 1, 10, tzinfo=UTC),
+             "found_at": found},
+            {"artist_id": 9, "title": "Band announces a new tour", "link": "https://news.example.test/1",
+             "source": "news.example.test", "published_at": datetime(2026, 12, 1, 10, tzinfo=UTC),
+             "found_at": found},
+            {"artist_id": 8, "title": "Old news", "link": "https://news.example.test/old",
+             "source": "news.example.test", "published_at": datetime(2026, 11, 1, 10, tzinfo=UTC), "found_at": found}])
+    monkeypatch.setenv("ML_ROOT", str(tmp_path))
+    monkeypatch.setenv("ML_DATABASE_URL", database)
+    monkeypatch.setenv("ML_SCHEDULE", "off")
+    monkeypatch.delenv("ML_CATALOG_DATABASE_URL", raising=False)
+
+    with TestClient(app) as client:
+        recent = client.get("/news/recent", params={"since": "2026-11-30T00:00:00+00:00"}).json()
+        later = client.get("/news/recent", params={"since": "2026-12-02T00:00:00+00:00", "limit": 5}).json()
+        before = client.get("/news/recent", params={"since": "2026-10-30T00:00:00+00:00",
+                                                    "until": "2026-12-01T00:00:00+00:00"}).json()
+
+    assert [item["title"] for item in recent] == ["Band announces a new tour"]
+    assert recent[0]["link"] == "https://news.example.test/1" and recent[0]["publishedAt"].startswith("2026-12-01")
+    assert later == []
+    assert [item["title"] for item in before] == ["Old news"]
 
 
 def test_without_addresses_nothing_is_gathered(tmp_path, database):

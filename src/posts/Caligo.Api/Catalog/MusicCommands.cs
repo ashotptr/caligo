@@ -1,6 +1,9 @@
 using System.Globalization;
+using Microsoft.AspNetCore.Identity;
 using Caligo.Api.Services;
 using Caligo.Catalog.Application.Music;
+using Caligo.Posts.Application.Posts;
+using Caligo.Posts.Infrastructure.Identity;
 using Caligo.SharedKernel;
 
 namespace Caligo.Api.Catalog;
@@ -14,10 +17,12 @@ public static class MusicCommands
     public const string Resume = "music-resume";
     public const string Status = "music-status";
     public const string Scan = "music-scan";
+    public const string PostDraft = "post-draft";
 
     public const string Usage = "usage: set-role <user name or email> <Admin|Writer|Reader>";
+    public const string DraftUsage = "usage: post-draft <user name or email> <title> < text.md";
 
-    private static readonly string[] All = { SetRole, Add, Run, Pause, Resume, Status, Scan };
+    private static readonly string[] All = { SetRole, Add, Run, Pause, Resume, Status, Scan, PostDraft };
 
     public static bool Requested(string[] args) => All.Any(args.Contains);
 
@@ -60,16 +65,52 @@ public static class MusicCommands
                     $"window: {status.WindowStart}-{status.WindowEnd} {status.TimeZone}, {status.UsedThisWindow}/{status.BatchPerWindow} used, in window now: {status.InWindow}",
                     $"run now: {status.RunNowLeft} left{(status.RunNowUntil is { } until ? $" until {until:yyyy-MM-dd HH:mm} UTC" : "")}",
                     $"waiting: {status.WaitingNow} single adds, {status.WaitingLists} list items, {status.WaitingNewReleases} new releases",
-                    $"spotify: {(status.SpotifyReady ? "working" : "not working")}"));
+                    $"spotify: {(status.SpotifyReady ? "working" : "not working")}",
+                    $"deezer: {(status.DeezerReady ? "working" : "not working")}"));
 
             case Scan:
                 var scan = await services.GetRequiredService<NewReleaseScanner>().ScanAsync();
 
                 return (scan.Ran, string.Join('\n', new[] { scan.Summary }.Concat(scan.Found)));
 
+            case PostDraft:
+                return await PostDraftAsync(services, rest, input ?? Console.In);
+
             default:
                 return (false, Usage);
         }
+    }
+
+    private static async Task<(bool Ok, string Message)> PostDraftAsync(IServiceProvider services, string[] rest, TextReader input)
+    {
+        if (rest.Length != 2 || string.IsNullOrWhiteSpace(rest[1]))
+        {
+            return (false, DraftUsage);
+        }
+
+        var users = services.GetRequiredService<UserManager<ApplicationUser>>();
+
+        if ((await users.FindByNameAsync(rest[0]) ?? await users.FindByEmailAsync(rest[0])) is not { } user)
+        {
+            return (false, "There's no such account.");
+        }
+
+        var text = input.ReadToEnd().Trim();
+
+        if (text.Length == 0)
+        {
+            return (false, DraftUsage);
+        }
+
+        var roles = await users.GetRolesAsync(user);
+        var admin = roles.Contains(UserRoles.Admin);
+        var saved = await services.GetRequiredService<PostService>().CreateAsync(
+            new WritePostCommand(rest[1].Trim(), text, null, Draft: true),
+            new Caller(user.Id, admin, admin || roles.Contains(UserRoles.Writer)));
+
+        return saved.Value is { } post
+            ? (true, $"Draft {post.Id} saved: {post.Title}")
+            : (false, saved.Error ?? saved.Status.ToString());
     }
 
     private static async Task<(bool Ok, string Message)> SetRoleAsync(IServiceProvider services, string[] rest)

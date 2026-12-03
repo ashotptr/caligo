@@ -172,6 +172,23 @@ public class BlogPostTests
     {
         Assert.Equal(valid, ClapRules.IsValidRequest(count));
     }
+
+    [Fact]
+    public void ADraft_IsNeverPublishedOnItsOwn_UntilItIsGivenATime()
+    {
+        var now = new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
+        var draft = BlogPost.Draft("Title", "Content", null, "author-1", now);
+
+        Assert.False(draft.PublishDue(now.AddDays(30)));
+        Assert.False(draft.HasPendingEvents);
+
+        draft.Reschedule(now);
+
+        Assert.Equal(PostStatus.Scheduled, draft.Status);
+        Assert.True(draft.PublishDue(now));
+        Assert.True(draft.IsPublished);
+        Assert.True(draft.HasPendingEvents);
+    }
 }
 
 public class PostTagsTests

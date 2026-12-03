@@ -66,6 +66,18 @@ namespace Caligo.Catalog.Infrastructure.Music
             return true;
         }
 
+        public Task<bool> RequestedAsync(string title, string artist, string link, CancellationToken cancellationToken = default)
+        {
+            var titlePattern = ContentRows.EscapeLike(title);
+            var artistPattern = ContentRows.EscapeLike(artist);
+
+            return _db.MusicRequests.AsNoTracking().AnyAsync(
+                r => r.ResolvedUrl == link || r.Query == link
+                    || (r.Title != null && r.Artist != null
+                        && EF.Functions.ILike(r.Title, titlePattern, "\\") && EF.Functions.ILike(r.Artist, artistPattern, "\\")),
+                cancellationToken);
+        }
+
         public async Task<bool> AlbumKnownAsync(
             string title, string artist, string spotifyAlbumId, CancellationToken cancellationToken = default)
         {

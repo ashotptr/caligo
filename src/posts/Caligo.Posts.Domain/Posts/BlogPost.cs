@@ -6,7 +6,9 @@ public enum PostStatus
 {
     Published = 0,
 
-    Scheduled = 1
+    Scheduled = 1,
+
+    Draft = 2
 }
 
 public class BlogPost
@@ -72,6 +74,17 @@ public class BlogPost
             _tags = PostTags.Normalize(tags).ToList()
         };
 
+    public static BlogPost Draft(string title, string content, IEnumerable<string>? tags, string? authorId, DateTime savedAt) =>
+        new()
+        {
+            Title = Require(title, nameof(title)),
+            Content = Require(content, nameof(content)),
+            AuthorId = authorId,
+            PublishedDate = savedAt,
+            Status = PostStatus.Draft,
+            _tags = PostTags.Normalize(tags).ToList()
+        };
+
     public void Revise(string title, string content, IEnumerable<string>? tags)
     {
         Title = Require(title, nameof(title));
@@ -103,6 +116,7 @@ public class BlogPost
             throw new InvalidOperationException("A published post cannot be rescheduled.");
         }
 
+        Status = PostStatus.Scheduled;
         ScheduledFor = publishAt;
         PublishedDate = publishAt;
 
@@ -111,7 +125,7 @@ public class BlogPost
 
     public bool PublishDue(DateTime now)
     {
-        if (IsPublished || ScheduledFor > now)
+        if (Status != PostStatus.Scheduled || ScheduledFor is null || ScheduledFor > now)
         {
             return false;
         }

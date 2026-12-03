@@ -25,7 +25,8 @@ public record ScheduleDto(
     bool SpotifyReady,
     bool NewReleasesEnabled,
     DateTime? LastScanAt,
-    string? LastScan);
+    string? LastScan,
+    bool DeezerReady = false);
 
 public class MusicBatchService
 {
@@ -146,7 +147,8 @@ public class MusicBatchService
             _sources is null ? _spotify.IsConfigured : await _sources.SpotifyWorksAsync(cancellationToken),
             _rules.NewReleasesEnabled,
             state.LastScanAt,
-            state.LastScan);
+            state.LastScan,
+            _sources is not null && await _sources.DeezerWorksAsync(cancellationToken));
     }
 
     private async Task<Result<ListResultDto>> AddLinesAsync(

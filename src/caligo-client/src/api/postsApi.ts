@@ -3,6 +3,7 @@ import type { ClapResult, ClapTally, PagedResult, PostDetail, PostSummary } from
 
 export interface PostListArgs {
   mine?: true;
+  drafts?: true;
   contentId?: number;
 }
 
@@ -17,6 +18,7 @@ export interface PostBody {
   tags: string[];
   publishAt?: string;
   contentId: number | null;
+  draft?: boolean;
 }
 
 const ifMatch = (etag: string | null | undefined): Record<string, string> => (etag ? { 'If-Match': etag } : {});

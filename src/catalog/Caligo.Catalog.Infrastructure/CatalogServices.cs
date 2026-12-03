@@ -77,6 +77,8 @@ namespace Caligo.Catalog.Infrastructure
             services.AddSingleton<IMediaInbox, MediaInbox>();
             services.AddScoped<IPackagingQueue, PackagingQueue>();
             services.AddScoped<ICollectionStore, CollectionStore>();
+            services.AddScoped<IPeopleNames, PeopleNames>();
+            services.AddScoped<IRecentMusic, RecentMusic>();
             services.AddScoped<IMixtapeLookup, MixtapeLookup>();
             services.AddScoped<MixtapeVisibility>();
             services.AddSingleton<MixtapeVisibilityCache>();

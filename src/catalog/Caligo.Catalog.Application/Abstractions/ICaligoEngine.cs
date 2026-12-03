@@ -20,6 +20,8 @@ public interface ICaligoEngine
 
     IAsyncEnumerable<string> LicensedFetchAsync(string request, CancellationToken cancellationToken = default);
 
+    IAsyncEnumerable<string> AlbumFetchAsync(string user, string link, bool spotifyFirst, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyDictionary<string, IReadOnlyList<CaligoTrack>>> GetPlaylistsAsync(
         string user, CancellationToken cancellationToken = default);
 }

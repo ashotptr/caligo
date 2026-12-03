@@ -5,7 +5,7 @@ import TopNowPanel from '../components/TopNowPanel';
 import { formatDateTime, parseServerDate } from '../dates';
 import { useAuth } from '../store/hooks';
 
-type Tab = 'all' | 'mine';
+type Tab = 'all' | 'mine' | 'drafts';
 
 const DashboardPage = () => {
   const { user, hasRole } = useAuth();
@@ -14,7 +14,7 @@ const DashboardPage = () => {
   const [tab, setTab] = useState<Tab>(isAdmin ? 'all' : 'mine');
   const [error, setError] = useState<string | null>(null);
 
-  const list = useGetPostsInfiniteQuery(tab === 'all' ? {} : { mine: true });
+  const list = useGetPostsInfiniteQuery(tab === 'all' ? {} : tab === 'drafts' ? { drafts: true } : { mine: true });
   const [deletePost] = useDeletePostMutation();
 
   const posts = list.currentData?.pages.flatMap(page => page.items) ?? [];
@@ -38,14 +38,15 @@ const DashboardPage = () => {
   return (
     <div>
       <div className="dashboard-header">
-        <h1>{tab === 'all' ? 'All posts' : 'My posts'}</h1>
+        <h1>{tab === 'all' ? 'All posts' : tab === 'drafts' ? 'Drafts' : 'My posts'}</h1>
         {canWrite && <Link to="/posts/new" className="button-link">New post</Link>}
       </div>
 
-      {isAdmin && (
+      {canWrite && (
         <div className="tabs" role="group" aria-label="Which posts">
-          <button type="button" aria-pressed={tab === 'all'} onClick={() => setTab('all')}>All posts</button>
+          {isAdmin && <button type="button" aria-pressed={tab === 'all'} onClick={() => setTab('all')}>All posts</button>}
           <button type="button" aria-pressed={tab === 'mine'} onClick={() => setTab('mine')}>My posts</button>
+          <button type="button" aria-pressed={tab === 'drafts'} onClick={() => setTab('drafts')}>Drafts</button>
         </div>
       )}
 
@@ -59,7 +60,7 @@ const DashboardPage = () => {
       {error && <p className="form-error">{error}</p>}
 
       {!loading && !failed && posts.length === 0 && (
-        <p className="status-line">No posts yet, write your first one!</p>
+        <p className="status-line">{tab === 'drafts' ? 'No drafts.' : 'No posts yet, write your first one!'}</p>
       )}
 
       <ul className="dashboard-list">
@@ -71,14 +72,16 @@ const DashboardPage = () => {
                 {' · '}
                 {post.status === 'scheduled' && post.scheduledFor
                   ? <span className="badge badge-scheduled">Scheduled · {formatDateTime(post.scheduledFor)}</span>
-                  : parseServerDate(post.publishedDate).toLocaleDateString()}
-                {tab === 'all' ? ` · ${post.authorName}` : ''}
+                  : post.status === 'draft'
+                    ? <span className="badge badge-scheduled">Draft</span>
+                    : parseServerDate(post.publishedDate).toLocaleDateString()}
+                {tab !== 'mine' ? ` · ${post.authorName}` : ''}
               </span>
             </div>
             {canWrite && (
               <div className="dashboard-actions">
                 <Link to={`/posts/${post.id}/edit`}>Edit</Link>
-                {post.status !== 'scheduled' && (
+                {post.status === 'published' && (
                   <Link to={`/posts/${post.id}/stats`} state={{ title: post.title }}>Stats</Link>
                 )}
                 <button type="button" className="link-button danger" onClick={() => handleDelete(post.id)}>

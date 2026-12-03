@@ -111,7 +111,9 @@ public class ContainerApiFactory : WebApplicationFactory<Program>
                 ["Kafka:OutboxPollInterval"] = "00:00:00.250",
 
                 ["AdminUser:Email"] = "admin@test.local",
-                ["AdminUser:Password"] = "AdminTest04!"
+                ["AdminUser:Password"] = "AdminTest04!",
+
+                ["Digest:Enabled"] = "false"
             };
 
             foreach (var (key, value) in _overrides)
