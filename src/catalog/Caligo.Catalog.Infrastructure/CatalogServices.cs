@@ -64,6 +64,7 @@ namespace Caligo.Catalog.Infrastructure
             services.AddSingleton(provider => provider.GetRequiredService<IOptions<MusicRules>>().Value);
             services.AddOptions<SpotifyOptions>().BindConfiguration(SpotifyOptions.SectionName);
             services.AddSingleton<SpotifyTokenCache>();
+            services.AddSingleton<MusicSourceChecks>();
             services.AddOptions<JamendoOptions>().BindConfiguration(JamendoOptions.SectionName);
             services.AddSingleton<IMusicLibrary, CaligoMusicLibrary>();
 
@@ -95,6 +96,7 @@ namespace Caligo.Catalog.Infrastructure
             services.AddScoped<MusicRequestService>();
             services.AddScoped<MusicWorker>();
             services.AddScoped<MusicBatchService>();
+            services.AddScoped<MusicSources>();
             services.AddScoped<LicensedMusicService>();
             services.AddScoped<NewReleaseScanner>();
 

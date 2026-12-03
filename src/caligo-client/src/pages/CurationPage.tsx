@@ -7,6 +7,7 @@ import {
   isWaiting,
   useCancelMusicRequestMutation,
   useGetMusicRequestsQuery,
+  useGetMusicSourcesQuery,
   useGetPendingQuery,
   useGetRemovalsQuery,
   usePublishMusicMutation,
@@ -217,6 +218,7 @@ const RemovedList = () => {
   const { currentData: removals, error } = useGetRemovalsQuery();
   const [retry, { isLoading: retrying }] = useRetryRemovalMutation();
   const [restore, { isLoading: restoring }] = useRestoreRemovalMutation();
+  const { data: sources } = useGetMusicSourcesQuery();
 
   const tryAgain = async (removal: Removal) => {
     try {
@@ -270,7 +272,7 @@ const RemovedList = () => {
               {removal.status === 'failed' && (
                 <button type="button" className="btn-secondary" disabled={retrying} onClick={() => tryAgain(removal)}>Try again</button>
               )}
-              {removal.status === 'removed' && (
+              {removal.status === 'removed' && sources?.spotify && (
                 <button type="button" className="btn-secondary" disabled={restoring} onClick={() => bringBack(removal)}>Restore</button>
               )}
             </div>
@@ -288,13 +290,13 @@ const RemovedList = () => {
 };
 
 const TABS = [
-  { key: 'requests', label: 'Requests', admin: false },
-  { key: 'add', label: 'Add a list', admin: false },
-  { key: 'free', label: 'Free music', admin: false },
-  { key: 'pending', label: 'Pending', admin: true },
-  { key: 'removed', label: 'Removed', admin: true },
-  { key: 'schedule', label: 'Schedule', admin: true },
-  { key: 'artists', label: 'Artists', admin: true }
+  { key: 'requests', label: 'Requests', admin: false, needs: null },
+  { key: 'add', label: 'Add a list', admin: false, needs: 'spotify' },
+  { key: 'free', label: 'Free music', admin: false, needs: 'jamendo' },
+  { key: 'pending', label: 'Pending', admin: true, needs: null },
+  { key: 'removed', label: 'Removed', admin: true, needs: null },
+  { key: 'schedule', label: 'Schedule', admin: true, needs: 'spotify' },
+  { key: 'artists', label: 'Artists', admin: true, needs: 'spotify' }
 ] as const;
 
 type Tab = (typeof TABS)[number]['key'];
@@ -302,13 +304,15 @@ type Tab = (typeof TABS)[number]['key'];
 const CurationPage = () => {
   const { hasRole } = useAuth();
   const [params, setParams] = useSearchParams();
-  const tabs = TABS.filter(option => !option.admin || hasRole('Admin'));
+  const { data: sources } = useGetMusicSourcesQuery();
+  const tabs = TABS.filter(option =>
+    (!option.admin || hasRole('Admin')) && (option.needs === null || sources?.[option.needs]));
   const tab: Tab = tabs.find(option => option.key === params.get('tab'))?.key ?? 'requests';
 
   return (
     <div className="stats-page">
       <h1>Curation</h1>
-      <IngestPanel />
+      {sources?.spotify && <IngestPanel />}
       <p className="hint">
         New music stays private until an admin publishes it.
         {hasRole('Admin') && <> To remove an album or a single, open it in the <Link to={THESAURARIUM}>Thesaurarium</Link>.</>}

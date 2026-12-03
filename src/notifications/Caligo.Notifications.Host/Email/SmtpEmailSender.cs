@@ -1,6 +1,4 @@
 using System.Text;
-using MailKit.Net.Smtp;
-using MailKit.Security;
 using Microsoft.Extensions.Options;
 using MimeKit;
 using MimeKit.Text;
@@ -82,18 +80,7 @@ public class SmtpEmailSender : IEmailSender
 
         message.Headers.Add(unsubscribeHeader);
 
-        using var client = new SmtpClient();
-
-        await client.ConnectAsync(
-            _smtp.Host,
-            _smtp.Port,
-            _smtp.UseStartTls ? SecureSocketOptions.StartTls : SecureSocketOptions.None,
-            cancellationToken);
-
-        if (!string.IsNullOrWhiteSpace(_smtp.Username))
-        {
-            await client.AuthenticateAsync(_smtp.Username, _smtp.Password, cancellationToken);
-        }
+        using var client = await SmtpLogin.OpenAsync(_smtp, cancellationToken);
 
         await client.SendAsync(message, cancellationToken);
         await client.DisconnectAsync(quit: true, cancellationToken);

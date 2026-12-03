@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { useSubscribeMutation } from '../api/accountApi';
+import { useGetEmailHealthQuery, useSubscribeMutation } from '../api/accountApi';
 import { failureOf } from '../api/errors';
 
 const SubscribeForm = () => {
   const [email, setEmail] = useState('');
   const [subscribe, { isLoading: sending, isSuccess: done }] = useSubscribeMutation();
   const [error, setError] = useState<string | null>(null);
+  const { data: health } = useGetEmailHealthQuery();
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -23,6 +24,10 @@ const SubscribeForm = () => {
 
   if (done) {
     return <p className="subscribe-done">Subscribed. You will get an email when a new post goes up.</p>;
+  }
+
+  if (!health?.rabbit || !health.smtp) {
+    return null;
   }
 
   return (

@@ -5,6 +5,11 @@ export interface Tokens {
   refreshToken: string;
 }
 
+export interface EmailHealth {
+  rabbit: boolean;
+  smtp: boolean;
+}
+
 export const accountApi = caligoApi.injectEndpoints({
   endpoints: build => ({
     login: build.mutation<Tokens, { username: string; password: string }>({
@@ -24,6 +29,10 @@ export const accountApi = caligoApi.injectEndpoints({
       query: body => ({ url: '/api/account/register', method: 'POST', data: body })
     }),
 
+    getEmailHealth: build.query<EmailHealth, void>({
+      query: () => '/api/subscriptions/health'
+    }),
+
     subscribe: build.mutation<void, string>({
       query: email => ({ url: '/api/subscriptions', method: 'POST', data: { email } })
     })
@@ -34,5 +43,6 @@ export const {
   useLoginMutation,
   useGoogleLoginMutation,
   useRegisterMutation,
+  useGetEmailHealthQuery,
   useSubscribeMutation
 } = accountApi;

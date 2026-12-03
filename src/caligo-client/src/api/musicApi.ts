@@ -124,6 +124,11 @@ export interface Schedule {
   lastScan: string | null;
 }
 
+export interface MusicSources {
+  spotify: boolean;
+  jamendo: boolean;
+}
+
 export interface JamendoAlbum {
   id: string;
   name: string;
@@ -173,6 +178,10 @@ const CATALOG_TAGS = ['Releases', 'Artists', 'Songs', 'ContentList', 'Content', 
 
 export const musicApi = caligoApi.injectEndpoints({
   endpoints: build => ({
+    getMusicSources: build.query<MusicSources, void>({
+      query: () => '/api/music/sources'
+    }),
+
     addMusic: build.mutation<MusicRequest, string>({
       query: query => ({ url: '/api/music/requests', method: 'POST', data: { query } }),
       invalidatesTags: ['MusicRequests']
@@ -283,6 +292,7 @@ export const musicApi = caligoApi.injectEndpoints({
 });
 
 export const {
+  useGetMusicSourcesQuery,
   useGetWatchedArtistsQuery,
   useSetArtistWatchedMutation,
   useScanNewReleasesMutation,

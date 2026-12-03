@@ -41,6 +41,7 @@ public class MusicBatchService
     private readonly ICatalogViewer _viewer;
     private readonly MusicRules _rules;
     private readonly TimeProvider _time;
+    private readonly MusicSources? _sources;
 
     public MusicBatchService(
         MusicRequestService requests,
@@ -49,7 +50,8 @@ public class MusicBatchService
         ISpotifyCatalog spotify,
         ICatalogViewer viewer,
         MusicRules rules,
-        TimeProvider time)
+        TimeProvider time,
+        MusicSources? sources = null)
     {
         _requests = requests;
         _store = store;
@@ -58,6 +60,7 @@ public class MusicBatchService
         _viewer = viewer;
         _rules = rules;
         _time = time;
+        _sources = sources;
     }
 
     public async Task<Result<ListResultDto>> AddListAsync(string? text, Caller caller, CancellationToken cancellationToken = default)
@@ -140,7 +143,7 @@ public class MusicBatchService
             waiting.GetValueOrDefault(MusicRequest.PriorityNow),
             waiting.GetValueOrDefault(MusicRequest.PriorityLists),
             waiting.GetValueOrDefault(MusicRequest.PriorityNewReleases),
-            _spotify.IsConfigured,
+            _sources is null ? _spotify.IsConfigured : await _sources.SpotifyWorksAsync(cancellationToken),
             _rules.NewReleasesEnabled,
             state.LastScanAt,
             state.LastScan);

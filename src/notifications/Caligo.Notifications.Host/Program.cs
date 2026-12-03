@@ -44,6 +44,8 @@ builder.Services.AddDbContext<NotificationsDbContext>((provider, options) =>
 builder.Services.AddScoped<ISubscriberStore, EfSubscriberStore>();
 builder.Services.AddScoped<IDeliveryLedger, EfDeliveryLedger>();
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<SmtpCheck>();
 builder.Services.AddScoped<NewsletterFanOut>();
 
 builder.Services.AddSingleton<RabbitCommandQueue>();
@@ -103,11 +105,11 @@ app.MapGet("/api/subscriptions/unsubscribe/{token}", async (
         : Results.NotFound("That unsubscribe link is not valid.");
 });
 
-app.MapGet("/api/subscriptions/health", (
-    ICommandQueue queue, IEmailSender email) => Results.Ok(new
+app.MapGet("/api/subscriptions/health", async (
+    ICommandQueue queue, SmtpCheck smtp, CancellationToken cancellationToken) => Results.Ok(new
 {
     rabbit = queue.IsConfigured,
-    smtp = email.IsConfigured
+    smtp = await smtp.WorksAsync(cancellationToken)
 }));
 
 app.Run();

@@ -26,6 +26,7 @@ public class MusicController : ApiControllerBase
     private readonly MusicRequestService _requests;
     private readonly MusicBatchService _batch;
     private readonly LicensedMusicService _licensed;
+    private readonly MusicSources _sources;
     private readonly NewReleaseScanner _scanner;
     private readonly MachineLearningClient _ml;
     private readonly CatalogOptions _options;
@@ -36,6 +37,7 @@ public class MusicController : ApiControllerBase
         MusicRequestService requests,
         MusicBatchService batch,
         LicensedMusicService licensed,
+        MusicSources sources,
         NewReleaseScanner scanner,
         MachineLearningClient ml,
         IOptions<CatalogOptions> options,
@@ -45,6 +47,7 @@ public class MusicController : ApiControllerBase
         _requests = requests;
         _batch = batch;
         _licensed = licensed;
+        _sources = sources;
         _scanner = scanner;
         _ml = ml;
         _options = options.Value;
@@ -65,6 +68,11 @@ public class MusicController : ApiControllerBase
     [Authorize(Policy = MusicPolicies.ApproveMusic)]
     public async Task<IActionResult> Scan(CancellationToken cancellationToken) =>
         Respond(await _scanner.ScanNowAsync(CurrentCaller(), cancellationToken));
+
+    [HttpGet("sources")]
+    [Authorize(Policy = MusicPolicies.AddMusic)]
+    public async Task<IActionResult> Sources(CancellationToken cancellationToken) =>
+        Ok(await _sources.CheckAsync(cancellationToken));
 
     [HttpGet("jamendo/search")]
     [Authorize(Policy = MusicPolicies.AddMusic)]

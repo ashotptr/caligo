@@ -60,7 +60,7 @@ public static class MusicCommands
                     $"window: {status.WindowStart}-{status.WindowEnd} {status.TimeZone}, {status.UsedThisWindow}/{status.BatchPerWindow} used, in window now: {status.InWindow}",
                     $"run now: {status.RunNowLeft} left{(status.RunNowUntil is { } until ? $" until {until:yyyy-MM-dd HH:mm} UTC" : "")}",
                     $"waiting: {status.WaitingNow} single adds, {status.WaitingLists} list items, {status.WaitingNewReleases} new releases",
-                    $"spotify keys: {(status.SpotifyReady ? "set" : "not set")}"));
+                    $"spotify: {(status.SpotifyReady ? "working" : "not working")}"));
 
             case Scan:
                 var scan = await services.GetRequiredService<NewReleaseScanner>().ScanAsync();
