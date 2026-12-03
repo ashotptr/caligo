@@ -6,6 +6,8 @@ import SubscribeForm from '../components/SubscribeForm';
 import TrendingPanel from '../components/TrendingPanel';
 import type { PostStats } from '../types';
 
+const SHOW_TRENDING = false;
+
 const PostsListPage = () => {
   const [params] = useSearchParams();
   const activeQuery = (params.get('q') ?? '').trim();
@@ -37,7 +39,7 @@ const PostsListPage = () => {
         </p>
       )}
 
-      {!activeQuery && <TrendingPanel />}
+      {SHOW_TRENDING && !activeQuery && <TrendingPanel />}
 
       {loading && <p className="status-line">Loading posts…</p>}
       {failed && <p className="form-error">Could not load posts.</p>}
