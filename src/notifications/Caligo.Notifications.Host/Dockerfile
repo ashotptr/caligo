@@ -13,7 +13,7 @@ RUN dotnet restore src/notifications/Caligo.Notifications.Host/Caligo.Notificati
 COPY src/shared/ src/shared/
 COPY src/notifications/ src/notifications/
 
-RUN dotnet publish src/notifications/Caligo.Notifications.Host/Caligo.Notifications.Host.csproj -c Release -o /app/out --no-restore
+RUN dotnet publish src/notifications/Caligo.Notifications.Host/Caligo.Notifications.Host.csproj -c Release -o /app/out --no-restore -m:1 -p:UseSharedCompilation=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
 WORKDIR /app

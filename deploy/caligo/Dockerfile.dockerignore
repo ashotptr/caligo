@@ -4,6 +4,7 @@
 !deploy/caligo/cgi/radio_rotation
 !deploy/caligo/cgi/music_admin
 !deploy/caligo/cgi/licensed_fetch
+!deploy/caligo/cgi/album_fetch
 !deploy/caligo/page/harden.py
 
 src/caligo/.env
