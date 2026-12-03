@@ -10,7 +10,7 @@ public class CatalogService
     public const int MaxPageSize = 50;
     public const int SimilarCount = 10;
     public const int MaxSearchLength = 100;
-    public const int MaxLookupTitleLength = 300;
+    public const int MaxLookupTitleLength = 500;
 
     private readonly ICatalogReader _catalog;
 

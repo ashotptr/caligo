@@ -12,12 +12,21 @@ public class DomainRulesTests
     private static readonly DateOnly Today = new(2026, 10, 13);
 
     [Fact]
-    public void ATitleLongerThanTheColumn_IsCutToFiftyCharacters()
+    public void ATitleLongerThanTheColumn_IsCutToTheColumn()
     {
-        var title = new string('a', 80);
+        var title = new string('a', Content.MaxTitleLength + 30);
 
         Assert.Equal(Content.MaxTitleLength, Content.FitTitle(title).Length);
         Assert.Equal("Short", Content.FitTitle("  Short "));
+    }
+
+    [Fact]
+    public void ALongSongTitle_IsKeptWhole()
+    {
+        var title = string.Join(" ", Enumerable.Repeat("The Black Hawk War, or, How to Demolish an Entire Civilization", 4));
+
+        Assert.True(title.Length > 250);
+        Assert.Equal(title, Content.FitTitle(title));
     }
 
     [Theory]

@@ -86,16 +86,18 @@ namespace Caligo.Catalog.Infrastructure.Music
                             .ExecuteUpdateAsync(set => set.SetProperty(s => s.AudioUri, track.AudioUri), cancellationToken);
                     }
 
+                    if (WasCut(found.Title, title))
+                    {
+                        await _db.Contents
+                            .Where(c => c.ContentId == found.ContentId)
+                            .ExecuteUpdateAsync(set => set.SetProperty(c => c.Title, title), cancellationToken);
+                    }
+
                     await LinkAsync(found.SongId, album, single, numbers[index], cancellationToken);
 
                     if (track.Licence is { } licence)
                     {
-                        var contentId = await _db.Songs.AsNoTracking()
-                            .Where(s => s.SongId == found.SongId)
-                            .Select(s => s.ContentId)
-                            .FirstAsync(cancellationToken);
-
-                        await SaveLicenceAsync(contentId, licence, cancellationToken);
+                        await SaveLicenceAsync(found.ContentId, licence, cancellationToken);
                     }
 
                     continue;
@@ -204,6 +206,9 @@ namespace Caligo.Catalog.Infrastructure.Music
             await _db.SaveChangesAsync(cancellationToken);
         }
 
+        private static bool WasCut(string stored, string full) =>
+            full.Length > stored.Length && full.StartsWith(stored, StringComparison.Ordinal);
+
         private static bool Gone(string? current, string? replacement, IReadOnlySet<string> present) =>
             replacement is not null && current != replacement &&
             (current is null || (current.StartsWith('/') && !present.Contains(current)));
@@ -298,18 +303,19 @@ namespace Caligo.Catalog.Infrastructure.Music
             return single;
         }
 
-        private async Task<(int SongId, string? AudioUri)?> ExistingSongAsync(
+        private async Task<(int SongId, int ContentId, string Title, string? AudioUri)?> ExistingSongAsync(
             string audioUri, string title, int artistId, CancellationToken cancellationToken)
         {
-            var byFile = await _db.Songs.AsNoTracking()
-                .Where(s => s.AudioUri == audioUri)
-                .OrderBy(s => s.SongId)
-                .Select(s => (int?)s.SongId)
-                .FirstOrDefaultAsync(cancellationToken);
+            var byFile = await (
+                from s in _db.Songs.AsNoTracking()
+                join c in _db.Contents on s.ContentId equals c.ContentId
+                where s.AudioUri == audioUri
+                orderby s.SongId
+                select new { s.SongId, s.ContentId, c.Title }).FirstOrDefaultAsync(cancellationToken);
 
             if (byFile is not null)
             {
-                return (byFile.Value, audioUri);
+                return (byFile.SongId, byFile.ContentId, byFile.Title, audioUri);
             }
 
             var pattern = ContentRows.EscapeLike(title);
@@ -320,9 +326,9 @@ namespace Caligo.Catalog.Infrastructure.Music
                 join link in _db.SongArtists on s.SongId equals link.SongId
                 where link.ArtistId == artistId && EF.Functions.ILike(c.Title, pattern, "\\")
                 orderby s.SongId
-                select new { s.SongId, s.AudioUri }).FirstOrDefaultAsync(cancellationToken);
+                select new { s.SongId, s.ContentId, c.Title, s.AudioUri }).FirstOrDefaultAsync(cancellationToken);
 
-            return byTitle is null ? null : (byTitle.SongId, byTitle.AudioUri);
+            return byTitle is null ? null : (byTitle.SongId, byTitle.ContentId, byTitle.Title, byTitle.AudioUri);
         }
 
         private async Task LinkAsync(int songId, Album? album, SingleRelease? single, int trackNumber, CancellationToken cancellationToken)

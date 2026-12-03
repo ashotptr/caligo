@@ -19,7 +19,7 @@ public class Artist
 
 public class Album
 {
-    public const int MaxTitleLength = 100;
+    public const int MaxTitleLength = 500;
 
     public int AlbumId { get; set; }
 
@@ -34,7 +34,7 @@ public class Album
 
 public class SingleRelease
 {
-    public const int MaxTitleLength = 100;
+    public const int MaxTitleLength = 500;
 
     public int SingleId { get; set; }
 
