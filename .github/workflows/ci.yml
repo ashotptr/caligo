@@ -436,6 +436,7 @@ jobs:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
           push: true
+          build-args: OS_REFRESH=${{ github.run_id }}
           tags: |
             ${{ env.REGISTRY }}/${{ github.repository }}/${{ matrix.service }}:latest
             ${{ env.REGISTRY }}/${{ github.repository }}/${{ matrix.service }}:${{ github.sha }}

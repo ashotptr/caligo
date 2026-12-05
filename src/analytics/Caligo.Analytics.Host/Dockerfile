@@ -20,6 +20,7 @@ RUN dotnet publish src/analytics/Caligo.Analytics.Host/Caligo.Analytics.Host.csp
 FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
 WORKDIR /app
 
+ARG OS_REFRESH
 RUN apt-get update  && apt-get upgrade -y  && apt-get install --no-install-recommends -y curl  && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /app/out ./
