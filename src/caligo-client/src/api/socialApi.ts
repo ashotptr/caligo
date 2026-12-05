@@ -1,5 +1,5 @@
 import { caligoApi } from '../store/api';
-import type { ContentComment, Interaction } from '../types';
+import type { ContentComment, Interaction, SongMoment, SongNote } from '../types';
 
 export const COMMENTS_PAGE = 20;
 
@@ -26,10 +26,36 @@ export const socialApi = caligoApi.injectEndpoints({
       providesTags: (_result, _error, contentId) => [{ type: 'Comments', id: contentId }]
     }),
 
-    addComment: build.mutation<ContentComment, { contentId: number; comment: string }>({
-      query: ({ contentId, comment }) => ({ url: `/api/content/${contentId}/comments`, method: 'POST', data: { comment } }),
+    addComment: build.mutation<ContentComment, { contentId: number; comment: string; at?: number | null }>({
+      query: ({ contentId, comment, at }) => ({
+        url: `/api/content/${contentId}/comments`,
+        method: 'POST',
+        data: { comment, at: at ?? null }
+      }),
       invalidatesTags: (_result, error, { contentId }) =>
-        (error ? [] : [{ type: 'Comments', id: contentId }, { type: 'Content', id: contentId }, 'Insights'])
+        (error
+          ? []
+          : [{ type: 'Comments', id: contentId }, { type: 'Content', id: contentId }, { type: 'Moments', id: contentId }, 'Insights'])
+    }),
+
+    getMoments: build.query<SongMoment[], number>({
+      query: contentId => `/api/content/${contentId}/moments`,
+      providesTags: (_result, _error, contentId) => [{ type: 'Moments', id: contentId }]
+    }),
+
+    getNote: build.query<SongNote, number>({
+      query: contentId => `/api/content/${contentId}/note`,
+      providesTags: (_result, _error, contentId) => [{ type: 'Note', id: contentId }]
+    }),
+
+    saveNote: build.mutation<SongNote, { contentId: number; note: string }>({
+      query: ({ contentId, note }) => ({ url: `/api/content/${contentId}/note`, method: 'PUT', data: { note } }),
+      invalidatesTags: (_result, error, { contentId }) => (error ? [] : [{ type: 'Note', id: contentId }])
+    }),
+
+    removeNote: build.mutation<void, number>({
+      query: contentId => ({ url: `/api/content/${contentId}/note`, method: 'DELETE' }),
+      invalidatesTags: (_result, error, contentId) => (error ? [] : [{ type: 'Note', id: contentId }])
     }),
 
     getInteraction: build.query<Interaction, number>({
@@ -63,6 +89,10 @@ export const socialApi = caligoApi.injectEndpoints({
 export const {
   useGetCommentsInfiniteQuery,
   useAddCommentMutation,
+  useGetMomentsQuery,
+  useGetNoteQuery,
+  useSaveNoteMutation,
+  useRemoveNoteMutation,
   useGetInteractionQuery,
   useSaveInteractionMutation,
   useRemoveInteractionMutation,

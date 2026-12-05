@@ -1,10 +1,12 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Caligo.Catalog.Application.Abstractions;
+using Caligo.Catalog.Application.Activity;
 using Caligo.Catalog.Application.Contents;
 
 namespace Caligo.Api.MachineLearning;
 
-public class MachineLearningClient
+public class MachineLearningClient : ILovePredictions
 {
     public static readonly TimeSpan CommentBudget = TimeSpan.FromMilliseconds(300);
     public static readonly TimeSpan AdminBudget = TimeSpan.FromSeconds(10);
@@ -106,6 +108,93 @@ public class MachineLearningClient
         }
     }
 
+    public async Task<IReadOnlyList<LovePick>> ForUserAsync(int userId, CancellationToken cancellationToken = default)
+    {
+        if (!IsConfigured)
+        {
+            return Array.Empty<LovePick>();
+        }
+
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        budget.CancelAfter(AdminBudget);
+
+        try
+        {
+            using var response = await _http.GetAsync($"love/{userId}", budget.Token);
+
+            return response.IsSuccessStatusCode
+                ? await response.Content.ReadFromJsonAsync<List<LovePick>>(budget.Token) ?? new List<LovePick>()
+                : Array.Empty<LovePick>();
+        }
+        catch (Exception exception) when (
+            exception is HttpRequestException or JsonException
+            || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            _logger.LogInformation("Songs to love were not read ({Reason})", exception.GetType().Name);
+
+            return Array.Empty<LovePick>();
+        }
+    }
+
+    public async Task<IReadOnlyList<MusicSuggestion>> SuggestionsAsync(CancellationToken cancellationToken = default)
+    {
+        if (!IsConfigured)
+        {
+            return Array.Empty<MusicSuggestion>();
+        }
+
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        budget.CancelAfter(AdminBudget);
+
+        try
+        {
+            using var response = await _http.GetAsync("suggestions", budget.Token);
+
+            return response.IsSuccessStatusCode
+                ? await response.Content.ReadFromJsonAsync<List<MusicSuggestion>>(budget.Token) ?? new List<MusicSuggestion>()
+                : Array.Empty<MusicSuggestion>();
+        }
+        catch (Exception exception) when (
+            exception is HttpRequestException or JsonException
+            || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            _logger.LogInformation("Suggested music was not read ({Reason})", exception.GetType().Name);
+
+            return Array.Empty<MusicSuggestion>();
+        }
+    }
+
+    public async Task<MusicSuggestion?> SuggestionAsync(int suggestionId, CancellationToken cancellationToken = default)
+    {
+        if (!IsConfigured)
+        {
+            return null;
+        }
+
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        budget.CancelAfter(AdminBudget);
+        using var response = await _http.GetAsync($"suggestions/{suggestionId}", budget.Token);
+
+        return response.IsSuccessStatusCode
+            ? await response.Content.ReadFromJsonAsync<MusicSuggestion>(budget.Token)
+            : null;
+    }
+
+    public async Task<bool> DecideSuggestionAsync(
+        int suggestionId, string decision, CancellationToken cancellationToken = default)
+    {
+        if (!IsConfigured)
+        {
+            return false;
+        }
+
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        budget.CancelAfter(AdminBudget);
+        using var response = await _http.PostAsync($"suggestions/{suggestionId}/{decision}", null, budget.Token);
+
+        return response.IsSuccessStatusCode;
+    }
+
     public async Task<IReadOnlyList<ArtistSummary>> ArtistSummariesAsync(CancellationToken cancellationToken = default)
     {
         if (!IsConfigured)
@@ -169,3 +258,5 @@ public class MachineLearningClient
 public record ArtistSummary(int ArtistId, string Name, string Summary);
 
 public record ArtistNews(int ArtistId, string Title, string Link, string Source, DateTimeOffset? PublishedAt);
+
+public record MusicSuggestion(int Id, string Title, string Artist, string? Cover, string? ReleaseDate, string Reason);

@@ -1,5 +1,5 @@
 import { caligoApi } from '../store/api';
-import type { AlbumAnalysis, FlaggedComment, MlMonitoring, MusicInfo, SongAnalysis } from '../types';
+import type { AlbumAnalysis, FlaggedComment, MlMonitoring, MusicInfo, SongAnalysis, SongLyrics } from '../types';
 
 export type CommentVerdict = 'spam' | 'toxic' | 'ok';
 
@@ -42,6 +42,10 @@ export const mlApi = caligoApi.injectEndpoints({
       query: ({ kind, id }) => `/api/ml/releases/${kind}/${id}/info`
     }),
 
+    getLyrics: build.query<SongLyrics, number>({
+      query: contentId => `/api/ml/lyrics/${contentId}`
+    }),
+
     getMlMonitoring: build.query<MlMonitoring, void>({
       query: () => '/api/insights/ml',
       transformResponse: response => camelize(response) as MlMonitoring,
@@ -82,6 +86,7 @@ export const {
   useGetAlbumAnalysisQuery,
   useGetArtistInfoQuery,
   useGetReleaseInfoQuery,
+  useGetLyricsQuery,
   useGetMlMonitoringQuery,
   useGetModerationQueueQuery,
   useLabelCommentMutation,

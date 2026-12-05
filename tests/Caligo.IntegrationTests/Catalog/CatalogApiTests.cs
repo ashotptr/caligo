@@ -387,6 +387,55 @@ public class CatalogApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SongNotes_StayWithTheirOwner_AndMomentsMarkTheSong()
+    {
+        var (client, _) = await WithProfileAsync();
+        var (other, _) = await WithProfileAsync();
+        var (writer, _) = await SignedInAsync("Writer");
+
+        const int contentId = 5;
+        var note = $"/api/content/{contentId}/note";
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(note)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(note, new { note = "   " })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync(note, new { note = "  Our first dance " })).StatusCode);
+        Assert.Equal("Our first dance", (await client.GetFromJsonAsync<SongNoteDto>(note))!.Note);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync(note)).StatusCode);
+
+        var updated = await client.PutAsJsonAsync(note, new { note = "Still our song" });
+
+        Assert.Equal("Still our song", (await updated.Content.ReadFromJsonAsync<SongNoteDto>())!.Note);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(note)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(note)).StatusCode);
+
+        var before = await _anonymous.GetFromJsonAsync<ContentDetailDto>($"/api/content/{contentId}");
+        var text = "Moment " + Guid.NewGuid().ToString("N");
+        var comments = $"/api/content/{contentId}/comments";
+
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            (await client.PostAsJsonAsync(comments, new { comment = text, at = before!.Duration * 60 + 30 })).StatusCode);
+
+        var posted = await client.PostAsJsonAsync(comments, new { comment = text, at = 12.7f });
+
+        Assert.Equal(HttpStatusCode.OK, posted.StatusCode);
+        Assert.Equal(12f, (await posted.Content.ReadFromJsonAsync<CommentDto>())!.At);
+
+        var moment = (await _anonymous.GetFromJsonAsync<List<MomentDto>>($"/api/content/{contentId}/moments"))!.Single(m => m.Comment == text);
+
+        Assert.Equal(12f, moment.At);
+        Assert.Equal("Test Viewer", moment.Author);
+        Assert.Equal(12f, (await _anonymous.GetFromJsonAsync<List<CommentDto>>($"{comments}?limit=5"))!.Single(c => c.Comment == text).At);
+
+        var description = $"/api/content/{contentId}/description";
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync(description, new { description = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await writer.PutAsJsonAsync(description, new { description = "  A song about home. " })).StatusCode);
+        Assert.Equal("A song about home.", (await _anonymous.GetFromJsonAsync<ContentDetailDto>($"/api/content/{contentId}"))!.Description);
+        Assert.Equal(HttpStatusCode.NoContent, (await writer.PutAsJsonAsync(description, new { description = before.Description ?? "" })).StatusCode);
+    }
+
+    [Fact]
     public async Task ActivityWithoutAProfile_IsAConflict_AndAnonymousIsUnauthorized()
     {
         var (client, _) = await SignedInAsync();
@@ -564,6 +613,31 @@ public class CatalogApiTests : IAsyncLifetime
             var songs = await client.GetFromJsonAsync<PagedResult<ContentSummaryDto>>("/api/content?kind=song&limit=50");
 
             Assert.Contains(songs!.Items, s => s.ContentId == song.ContentId);
+
+            var albumId = album.AlbumId;
+            var animePath = $"/api/music/albums/{albumId}/anime";
+            var (writer, _) = await SignedInAsync(factory, "Writer");
+
+            Assert.Equal(HttpStatusCode.NoContent, (await writer.PutAsync(animePath, null)).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await writer.PutAsync(animePath, null)).StatusCode);
+
+            var marked = await client.GetFromJsonAsync<AlbumDetailDto>($"/api/albums/{albumId}");
+
+            Assert.Contains("Anime", marked!.Genres!);
+            Assert.Contains("Indie Rock", marked.Genres!);
+
+            var scores = await client.GetFromJsonAsync<PagedResult<ReleaseSummaryDto>>("/api/releases?genre=anime&limit=100");
+
+            Assert.Contains(scores!.Items, r => r.Kind == ReleaseKinds.Album && r.Id == albumId);
+            Assert.Empty((await client.GetFromJsonAsync<PagedResult<ReleaseSummaryDto>>("/api/releases?genre=no-such-genre"))!.Items);
+
+            Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync(animePath)).StatusCode);
+
+            var unmarked = await client.GetFromJsonAsync<PagedResult<ReleaseSummaryDto>>("/api/releases?genre=anime&limit=100");
+
+            Assert.DoesNotContain(unmarked!.Items, r => r.Kind == ReleaseKinds.Album && r.Id == albumId);
+            Assert.DoesNotContain("Anime", (await client.GetFromJsonAsync<AlbumDetailDto>($"/api/albums/{albumId}"))!.Genres!);
+            Assert.Equal(HttpStatusCode.NotFound, (await writer.PutAsync("/api/music/albums/999999/anime", null)).StatusCode);
         }
         finally
         {

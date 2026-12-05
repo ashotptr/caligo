@@ -64,6 +64,16 @@ public class MusicController : ApiControllerBase
     public async Task<IActionResult> WatchArtist(int id, WatchArtistRequest request, CancellationToken cancellationToken) =>
         Respond(await _scanner.SetEnabledAsync(id, request.Enabled, CurrentCaller(), cancellationToken));
 
+    [HttpPut("albums/{id:int}/anime")]
+    [Authorize(Policy = MusicPolicies.AddMusic)]
+    public async Task<IActionResult> MarkAnime(int id, [FromServices] AlbumGenreService genres, CancellationToken cancellationToken) =>
+        Respond(await genres.SetAnimeAsync(id, true, CurrentCaller(), cancellationToken));
+
+    [HttpDelete("albums/{id:int}/anime")]
+    [Authorize(Policy = MusicPolicies.AddMusic)]
+    public async Task<IActionResult> UnmarkAnime(int id, [FromServices] AlbumGenreService genres, CancellationToken cancellationToken) =>
+        Respond(await genres.SetAnimeAsync(id, false, CurrentCaller(), cancellationToken));
+
     [HttpPost("artists/scan")]
     [Authorize(Policy = MusicPolicies.ApproveMusic)]
     public async Task<IActionResult> Scan(CancellationToken cancellationToken) =>
@@ -123,6 +133,24 @@ public class MusicController : ApiControllerBase
     [RecordActivity(ActivityKinds.MusicRequest)]
     public async Task<IActionResult> Add(AddMusicRequest request, CancellationToken cancellationToken) =>
         Respond(await _requests.EnqueueAsync(new AddMusicCommand(request.Query), CurrentCaller(), cancellationToken));
+
+    [HttpGet("suggestions")]
+    [Authorize(Policy = MusicPolicies.AddMusic)]
+    public async Task<IActionResult> Suggestions([FromServices] MusicSuggestions suggestions, CancellationToken cancellationToken) =>
+        Respond(await suggestions.ListAsync(CurrentCaller(), cancellationToken));
+
+    [HttpPost("suggestions/{id:int}/queue")]
+    [Authorize(Policy = MusicPolicies.AddMusic)]
+    [RecordActivity(ActivityKinds.MusicRequest)]
+    public async Task<IActionResult> QueueSuggestion(
+        int id, [FromServices] MusicSuggestions suggestions, CancellationToken cancellationToken) =>
+        Respond(await suggestions.QueueAsync(id, CurrentCaller(), cancellationToken));
+
+    [HttpPost("suggestions/{id:int}/dismiss")]
+    [Authorize(Policy = MusicPolicies.AddMusic)]
+    public async Task<IActionResult> DismissSuggestion(
+        int id, [FromServices] MusicSuggestions suggestions, CancellationToken cancellationToken) =>
+        Respond(await suggestions.DismissAsync(id, CurrentCaller(), cancellationToken));
 
     [HttpGet("requests")]
     [Authorize(Policy = MusicPolicies.AddMusic)]

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Caligo.Api.Catalog;
+using Caligo.Api.Composition;
 using Caligo.Api.Dtos;
 using Caligo.Api.MachineLearning;
 using Caligo.Api.Usage;
@@ -62,7 +63,7 @@ public class ContentController : ApiControllerBase
     [RecordActivity(ActivityKinds.Comment, Subject = "id")]
     public async Task<IActionResult> AddComment(int id, CommentRequest request, CancellationToken cancellationToken)
     {
-        var result = await _activity.AddCommentAsync(id, request.Comment, CurrentCaller(), cancellationToken);
+        var result = await _activity.AddCommentAsync(id, request.Comment, request.At, CurrentCaller(), cancellationToken);
 
         if (result.Value is { } comment)
         {
@@ -71,6 +72,32 @@ public class ContentController : ApiControllerBase
 
         return Respond(result);
     }
+
+    [HttpGet("{id:int}/moments")]
+    public async Task<IActionResult> GetMoments(int id, [FromServices] SongNotesService notes, CancellationToken cancellationToken) =>
+        Respond(await notes.GetMomentsAsync(id, cancellationToken));
+
+    [HttpGet("{id:int}/note")]
+    [Authorize]
+    public async Task<IActionResult> GetNote(int id, [FromServices] SongNotesService notes, CancellationToken cancellationToken) =>
+        Respond(await notes.GetNoteAsync(id, CurrentCaller(), cancellationToken));
+
+    [HttpPut("{id:int}/note")]
+    [Authorize]
+    public async Task<IActionResult> SaveNote(
+        int id, SongNoteRequest request, [FromServices] SongNotesService notes, CancellationToken cancellationToken) =>
+        Respond(await notes.SaveNoteAsync(id, request.Note, CurrentCaller(), cancellationToken));
+
+    [HttpDelete("{id:int}/note")]
+    [Authorize]
+    public async Task<IActionResult> RemoveNote(int id, [FromServices] SongNotesService notes, CancellationToken cancellationToken) =>
+        Respond(await notes.RemoveNoteAsync(id, CurrentCaller(), cancellationToken));
+
+    [HttpPut("{id:int}/description")]
+    [Authorize(Policy = MusicPolicies.AddMusic)]
+    public async Task<IActionResult> SetDescription(
+        int id, DescriptionRequest request, [FromServices] SongNotesService notes, CancellationToken cancellationToken) =>
+        Respond(await notes.SetDescriptionAsync(id, request.Description, CurrentCaller(), cancellationToken));
 
     [HttpGet("{id:int}/interaction")]
     [Authorize]

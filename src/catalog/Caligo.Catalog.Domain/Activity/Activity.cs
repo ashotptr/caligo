@@ -55,6 +55,55 @@ public class Comment
     }
 }
 
+public class CommentMoment
+{
+    public int CommentId { get; set; }
+
+    public float AtSeconds { get; set; }
+
+    public static string? Validate(float? at, float? minutes)
+    {
+        if (at is not { } seconds)
+        {
+            return null;
+        }
+
+        if (float.IsNaN(seconds) || float.IsInfinity(seconds) || seconds < 0)
+        {
+            return "A moment must be a time in the song.";
+        }
+
+        return minutes is > 0 && seconds > minutes.Value * 60 + 1
+            ? "That moment is past the end of the song."
+            : null;
+    }
+}
+
+public class SongNote
+{
+    public const int MaxLength = 2000;
+
+    public int UserId { get; set; }
+
+    public int ContentId { get; set; }
+
+    public string Note { get; set; } = string.Empty;
+
+    public DateTime UpdatedAt { get; set; }
+
+    public static string? Validate(string? note)
+    {
+        if (string.IsNullOrWhiteSpace(note))
+        {
+            return "A note cannot be empty.";
+        }
+
+        return note.Trim().Length > MaxLength
+            ? $"A note can be at most {MaxLength} characters."
+            : null;
+    }
+}
+
 public class NotificationReason
 {
     public int ReasonId { get; set; }

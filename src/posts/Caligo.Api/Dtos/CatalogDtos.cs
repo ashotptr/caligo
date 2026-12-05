@@ -13,6 +13,18 @@ public class CommentRequest
 {
     [Required]
     public string Comment { get; set; } = string.Empty;
+
+    public float? At { get; set; }
+}
+
+public class SongNoteRequest
+{
+    public string? Note { get; set; }
+}
+
+public class DescriptionRequest
+{
+    public string? Description { get; set; }
 }
 
 public class WatchRequest

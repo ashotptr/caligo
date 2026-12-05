@@ -366,7 +366,7 @@ public class DemoActivity
 
                     break;
                 case DemoStepKind.Comment:
-                    await _activity.AddCommentAsync(step.ContentId, step.UserId, step.Text!, cancellationToken);
+                    await _activity.AddCommentAsync(step.ContentId, step.UserId, step.Text!, null, cancellationToken);
                     counts.Comments++;
 
                     break;

@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using Caligo.Api.Catalog;
 using Caligo.Api.Dtos;
+using Caligo.Api.MachineLearning;
+using Caligo.Catalog.Domain.Music;
 using Caligo.Posts.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
@@ -64,6 +66,75 @@ public class PeopleApiTests : IClassFixture<SqliteApiFactory>
         }
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await writer.GetAsync("/api/music/requests")).StatusCode);
+    }
+
+    [Fact]
+    public async Task OnlyWritersAndAdmins_MarkAnimeScores()
+    {
+        const string path = "/api/music/albums/10/anime";
+
+        var (reader, _) = await Authenticated.StoredAsync(_factory, Reader, Reader);
+        var (writer, _) = await Authenticated.StoredAsync(_factory, Writer, Writer);
+        var (admin, _) = await Authenticated.StoredAsync(_factory, Admin, Admin);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _factory.CreateClient().PutAsync(path, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PutAsync(path, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.DeleteAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await writer.PutAsync(path, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await admin.DeleteAsync(path)).StatusCode);
+    }
+
+    [Fact]
+    public async Task OnlyWritersAndAdmins_WriteWhatASongIsAbout()
+    {
+        const string path = "/api/content/3/description";
+
+        var (reader, _) = await Authenticated.StoredAsync(_factory, Reader, Reader);
+        var (writer, _) = await Authenticated.StoredAsync(_factory, Writer, Writer);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _factory.CreateClient().PutAsJsonAsync(path, new { description = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PutAsJsonAsync(path, new { description = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await writer.PutAsJsonAsync(path, new { description = "x" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task SongNotes_AskGuestsToSignIn()
+    {
+        const string path = "/api/content/3/note";
+        var guest = _factory.CreateClient();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guest.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guest.PutAsJsonAsync(path, new { note = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guest.DeleteAsync(path)).StatusCode);
+    }
+
+    [Fact]
+    public async Task SuggestedMusic_IsForCurators()
+    {
+        var guest = _factory.CreateClient();
+        var (reader, _) = await Authenticated.StoredAsync(_factory, Reader, Reader);
+        var (writer, _) = await Authenticated.StoredAsync(_factory, Writer, Writer);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guest.GetAsync("/api/music/suggestions")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guest.PostAsync("/api/music/suggestions/1/queue", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync("/api/music/suggestions")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsync("/api/music/suggestions/1/queue", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsync("/api/music/suggestions/1/dismiss", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await writer.GetAsync("/api/music/suggestions")).StatusCode);
+    }
+
+    [Fact]
+    public async Task SongsToLove_AskGuestsToSignIn() =>
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _factory.CreateClient().GetAsync("/api/me/love")).StatusCode);
+
+    [Fact]
+    public void ASuggestion_IsQueuedByArtistAndTitle_WithinTheSearchLimit()
+    {
+        var shortOne = new MusicSuggestion(1, " Reze Arc ", "Kensuke Ushio", null, null, "Fans of Basalt");
+        var longOne = new MusicSuggestion(2, new string('a', 600), "Kensuke Ushio", null, null, "Fans of Basalt");
+
+        Assert.Equal("Kensuke Ushio - Reze Arc", MusicSuggestions.QueryFor(shortOne));
+        Assert.Equal(MusicRequest.MaxQueryLength, MusicSuggestions.QueryFor(longOne).Length);
     }
 
     [Fact]

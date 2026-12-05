@@ -1,3 +1,4 @@
+using Caligo.Api.Chat;
 using Microsoft.EntityFrameworkCore;
 using System.Net;
 using System.Text;
@@ -148,6 +149,8 @@ builder.Services.AddHttpClient<MachineLearningClient>((provider, http) =>
 
     http.Timeout = Timeout.InfiniteTimeSpan;
 });
+builder.Services.AddScoped<ILovePredictions>(provider => provider.GetRequiredService<MachineLearningClient>());
+builder.Services.AddScoped<MusicSuggestions>();
 builder.Services.Configure<MeaningOptions>(builder.Configuration.GetSection(MeaningOptions.SectionName));
 builder.Services.AddHttpClient<VectorClient>((provider, http) =>
 {
@@ -172,6 +175,12 @@ builder.Services.AddHttpClient<IJamendoCatalog, Caligo.Catalog.Infrastructure.Mu
 builder.Services.AddHttpClient<IDeezerCatalog, Caligo.Catalog.Infrastructure.Music.DeezerCatalog>(http => http.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddHostedService<MusicWorkerService>();
 builder.Services.AddHostedService<SubscriptionRenewalService>();
+builder.Services.Configure<ChatOptions>(builder.Configuration.GetSection(ChatOptions.SectionName));
+builder.Services.AddSingleton<AngelicPool>();
+builder.Services.AddHostedService(provider => provider.GetRequiredService<AngelicPool>());
+builder.Services.AddSingleton<ChatHub>();
+builder.Services.AddHostedService(provider => provider.GetRequiredService<ChatHub>());
+builder.Services.AddScoped<ChatProfiles>();
 builder.Services.AddScoped<CaligoAccountImport>();
 builder.Services.AddScoped<DemoActivity>();
 builder.Services.Configure<DemoOptions>(builder.Configuration.GetSection(DemoOptions.SectionName));
@@ -288,6 +297,8 @@ app.Use(async (context, next) =>
 
 app.UseForwardedHeaders();
 
+app.UseWebSockets();
+
 app.UseCors();
 
 app.UseRateLimiter();
@@ -297,6 +308,8 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
+app.MapChatSocket();
 
 app.MapCaligoHealthChecks();
 

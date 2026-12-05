@@ -94,10 +94,11 @@ public class CatalogService
         _catalog.GetAlbumsAsync(Normalize(search), Math.Clamp(limit, 1, MaxPageSize), cancellationToken);
 
     public Task<PagedResult<ReleaseSummaryDto>> GetReleasesAsync(
-        string? search, int? artistId, string? cursor, int limit, CancellationToken cancellationToken = default) =>
+        string? search, int? artistId, string? genre, string? cursor, int limit, CancellationToken cancellationToken = default) =>
         _catalog.GetReleasesAsync(
             Normalize(search),
             artistId,
+            Normalize(genre),
             int.TryParse(cursor, NumberStyles.None, CultureInfo.InvariantCulture, out var offset) ? offset : 0,
             Math.Clamp(limit, 1, MaxPageSize),
             cancellationToken);

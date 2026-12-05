@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   useCreateStreamingProfileMutation,
   useGetHistoryQuery,
+  useGetLoveQuery,
   useGetNotificationsQuery,
   useGetPlansQuery,
   useGetRecommendationsQuery,
@@ -40,6 +41,7 @@ const StreamingProfilePage = () => {
   const { data: allRecommendations = [] } = useGetRecommendationsQuery(undefined, skip);
   const history = allHistory.filter(entry => SHOW_VIDEO || !isVideo(entry.kind));
   const recommendations = allRecommendations.filter(item => SHOW_VIDEO || !isVideo(item.kind));
+  const { data: loved = [] } = useGetLoveQuery(undefined, skip);
   const { data: notifications = [] } = useGetNotificationsQuery(undefined, skip);
   const [createProfile, { isLoading: busy }] = useCreateStreamingProfileMutation();
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -170,6 +172,20 @@ const StreamingProfilePage = () => {
           ))}
         </ul>
       </section>
+
+      {loved.length > 0 && (
+        <section className="catalog-section">
+          <h2>You’ll probably love</h2>
+          <ul className="dashboard-list">
+            {loved.map(item => (
+              <li key={item.contentId}>
+                <Link to={titlePath(item.contentId)}>{item.title}</Link>
+                <span className="post-meta">{item.reason}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {notifications.length > 0 && (
         <section className="catalog-section">

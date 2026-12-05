@@ -1,24 +1,41 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAddCommentMutation, useGetCommentsInfiniteQuery } from '../api/socialApi';
-import { PROFILE, catalogError, statusOf } from '../catalog';
+import { PROFILE, catalogError, formatDuration, statusOf } from '../catalog';
 import { useAuth } from '../store/hooks';
 
 const MAX_LENGTH = 4000;
 
-const CommentsSection = ({ contentId }: { contentId: number }) => {
+interface CommentsSectionProps {
+  contentId: number;
+  playing?: boolean;
+  position?: () => number | null;
+  onMoment?: (seconds: number) => void;
+}
+
+const momentText = (seconds: number) => formatDuration(seconds / 60, 'song');
+
+const CommentsSection = ({ contentId, playing = false, position, onMoment }: CommentsSectionProps) => {
   const { isAuthenticated } = useAuth();
   const { data, hasNextPage, fetchNextPage, isFetchNextPageError, error: loadError } = useGetCommentsInfiniteQuery(contentId);
   const [addComment, { isLoading: busy }] = useAddCommentMutation();
 
   const [text, setText] = useState('');
+  const [moment, setMoment] = useState<number | null>(null);
   const [needsProfile, setNeedsProfile] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setNeedsProfile(false);
     setError(null);
+    setMoment(null);
   }, [contentId]);
+
+  const tick = (on: boolean) => {
+    const seconds = on ? position?.() ?? null : null;
+
+    setMoment(seconds === null ? null : Math.floor(seconds));
+  };
 
   const comments = data?.pages.flat() ?? [];
 
@@ -26,8 +43,9 @@ const CommentsSection = ({ contentId }: { contentId: number }) => {
     e.preventDefault();
     setError(null);
     try {
-      await addComment({ contentId, comment: text }).unwrap();
+      await addComment({ contentId, comment: text, at: moment }).unwrap();
       setText('');
+      setMoment(null);
     } catch (err) {
       if (statusOf(err) === 409) {
         setNeedsProfile(true);
@@ -53,6 +71,12 @@ const CommentsSection = ({ contentId }: { contentId: number }) => {
             placeholder="Say something about it…"
             required
           />
+          {(playing || moment !== null) && (
+            <label className="moment-tick">
+              <input type="checkbox" checked={moment !== null} onChange={e => tick(e.target.checked)} />
+              {moment === null ? 'At this moment of the song' : `At ${momentText(moment)}`}
+            </label>
+          )}
           <button type="submit" disabled={busy || text.trim().length === 0}>
             {busy ? 'Posting…' : 'Post'}
           </button>
@@ -72,7 +96,23 @@ const CommentsSection = ({ contentId }: { contentId: number }) => {
       <ul className="comment-list">
         {comments.map(comment => (
           <li key={comment.commentId}>
-            <p className="post-meta">{comment.author}</p>
+            <p className="post-meta">
+              {comment.at != null && (
+                onMoment
+                  ? (
+                    <button
+                      type="button"
+                      className="moment-chip"
+                      aria-label={`Play from ${momentText(comment.at)}`}
+                      onClick={() => onMoment(comment.at!)}
+                    >
+                      {momentText(comment.at)}
+                    </button>
+                  )
+                  : <span className="moment-chip">{momentText(comment.at)}</span>
+              )}
+              {comment.author}
+            </p>
             <p>{comment.comment}</p>
           </li>
         ))}

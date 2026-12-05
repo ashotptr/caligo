@@ -12,7 +12,8 @@ public interface IActivityStore
 
     Task<bool> RemoveInteractionAsync(int contentId, int userId, CancellationToken cancellationToken = default);
 
-    Task<CommentDto> AddCommentAsync(int contentId, int userId, string text, CancellationToken cancellationToken = default);
+    Task<CommentDto> AddCommentAsync(
+        int contentId, int userId, string text, float? at, CancellationToken cancellationToken = default);
 
     Task<WatchDto> LogWatchAsync(
         int contentId, int userId, float? timestamp, DateTime date, CancellationToken cancellationToken = default);

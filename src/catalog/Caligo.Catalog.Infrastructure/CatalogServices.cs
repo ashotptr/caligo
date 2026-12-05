@@ -52,6 +52,7 @@ namespace Caligo.Catalog.Infrastructure
             services.AddScoped<IStreamingAccounts, StreamingAccounts>();
             services.AddScoped<ICastStore, CastStore>();
             services.AddScoped<IActivityStore, ActivityStore>();
+            services.AddScoped<ISongNoteStore, SongNoteStore>();
             services.AddScoped<IInsights, InsightsReader>();
             services.AddScoped<IMusicImportStore, MusicImportStore>();
             services.AddScoped<IMusicRemovalStore, MusicRemovalStore>();
@@ -60,6 +61,7 @@ namespace Caligo.Catalog.Infrastructure
             services.AddSingleton<IMusicDisk, MusicDisk>();
             services.AddScoped<IMusicWorkerStore, MusicWorkerStore>();
             services.AddScoped<IArtistWatchStore, ArtistWatchStore>();
+            services.AddScoped<IAlbumGenreStore, AlbumGenreStore>();
             services.AddOptions<MusicRules>().BindConfiguration(MusicRules.SectionName);
             services.AddSingleton(provider => provider.GetRequiredService<IOptions<MusicRules>>().Value);
             services.AddOptions<SpotifyOptions>().BindConfiguration(SpotifyOptions.SectionName);
@@ -87,6 +89,8 @@ namespace Caligo.Catalog.Infrastructure
             services.AddScoped<CastService>();
             services.AddScoped<StreamingAccountService>();
             services.AddScoped<ActivityService>();
+            services.AddScoped<SongNotesService>();
+            services.AddScoped<LoveService>();
             services.AddScoped<InsightsService>();
             services.AddScoped<MusicImportService>();
             services.AddScoped<MediaService>();
@@ -98,6 +102,7 @@ namespace Caligo.Catalog.Infrastructure
             services.AddScoped<MusicRequestService>();
             services.AddScoped<MusicWorker>();
             services.AddScoped<MusicBatchService>();
+            services.AddScoped<AlbumGenreService>();
             services.AddScoped<MusicSources>();
             services.AddScoped<LicensedMusicService>();
             services.AddScoped<NewReleaseScanner>();

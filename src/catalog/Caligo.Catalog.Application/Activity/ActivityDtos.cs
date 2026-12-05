@@ -10,4 +10,10 @@ public record WatchDto(int WatchedContentId, int ContentId, string Title, string
 
 public record RecommendationDto(int ContentId, string Title, string Kind, string? Reason, DateTime? Date);
 
+public record LovePick(int ContentId, float Score, string Reason);
+
+public record LoveDto(int ContentId, string Title, string Reason);
+
 public record NotificationDto(int NotificationId, string Reason, DateTime Date);
+
+public record SongNoteDto(string Note, DateTime UpdatedAt);

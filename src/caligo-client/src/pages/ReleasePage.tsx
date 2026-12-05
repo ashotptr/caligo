@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { useGetReleaseQuery } from '../api/catalogApi';
+import { ANIME_GENRE, useGetReleaseQuery, useSetAnimeScoreMutation } from '../api/catalogApi';
 import { useGetAlbumAnalysisQuery, useGetReleaseInfoQuery } from '../api/mlApi';
 import { apiError } from '../api/errors';
 import { useGetPendingQuery, usePublishMusicMutation } from '../api/musicApi';
@@ -24,6 +24,7 @@ const ReleasePage = ({ kind }: { kind: 'album' | 'single' }) => {
   const isAdmin = hasRole('Admin');
   const { currentData: pending } = useGetPendingQuery(undefined, { skip: !isAdmin });
   const [publish, { isLoading: publishing }] = usePublishMusicMutation();
+  const [setAnime, { isLoading: tagging }] = useSetAnimeScoreMutation();
 
   const { currentData: release, error: loadError } = useGetReleaseQuery({ kind, id });
   const folder = mixtapeFolder(release?.coverUri) ?? mixtapeFolder(release?.tracks.find(track => track.audioUri)?.audioUri);
@@ -62,6 +63,18 @@ const ReleasePage = ({ kind }: { kind: 'album' | 'single' }) => {
       toast(apiError(failure, 'Could not publish it.'));
     }
   };
+
+  const isAnime = (release.genres ?? []).some(name => name.toLowerCase() === ANIME_GENRE);
+
+  const toggleAnime = async () => {
+    try {
+      await setAnime({ albumId: releaseId, on: !isAnime }).unwrap();
+      toast(isAnime ? `${release.title} is no longer with the anime scores.` : `${release.title} is now with the anime scores.`);
+    } catch (failure) {
+      toast(apiError(failure, 'Could not change it.'));
+    }
+  };
+
   const sounds = Object.fromEntries((sound?.songs ?? []).map(song => [song.uri, song]));
   const accent = sound?.accent ? ({ '--album-accent': sound.accent } as CSSProperties) : undefined;
 
@@ -105,6 +118,15 @@ const ReleasePage = ({ kind }: { kind: 'album' | 'single' }) => {
             <button type="button" className="link-button danger" onClick={() => setRemoving(true)}>Remove this {kind}</button>
           </div>
         </>
+      )}
+
+      {kind === 'album' && hasRole('Admin', 'Writer') && (
+        <div className="album-actions">
+          <label className="anime-switch">
+            <input type="checkbox" checked={isAnime} disabled={tagging} onChange={() => void toggleAnime()} />
+            Anime score
+          </label>
+        </div>
       )}
 
       {removing && <RemoveReleaseDialog kind={kind} id={releaseId} onClose={() => setRemoving(false)} />}

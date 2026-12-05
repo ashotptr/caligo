@@ -94,13 +94,24 @@ namespace Caligo.Catalog.Infrastructure.Persistence
         }
 
         public async Task<CommentDto> AddCommentAsync(
-            int contentId, int userId, string text, CancellationToken cancellationToken = default)
+            int contentId, int userId, string text, float? at, CancellationToken cancellationToken = default)
         {
             var comment = new Comment { ContentId = contentId, UserId = userId, Text = text };
+
+            await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
 
             _db.Comments.Add(comment);
 
             await _db.SaveChangesAsync(cancellationToken);
+
+            if (at is { } seconds)
+            {
+                _db.CommentMoments.Add(new CommentMoment { CommentId = comment.CommentId, AtSeconds = seconds });
+
+                await _db.SaveChangesAsync(cancellationToken);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
 
             var author = await _db.Users.AsNoTracking()
                 .Where(u => u.UserId == userId)
@@ -108,7 +119,7 @@ namespace Caligo.Catalog.Infrastructure.Persistence
                 .FirstAsync(cancellationToken);
 
             return new CommentDto(
-                comment.CommentId, contentId, ContentRows.FullName(author.FirstName, author.LastName), text);
+                comment.CommentId, contentId, ContentRows.FullName(author.FirstName, author.LastName), text, at);
         }
 
         public async Task<WatchDto> LogWatchAsync(

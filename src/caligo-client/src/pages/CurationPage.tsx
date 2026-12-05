@@ -8,6 +8,7 @@ import {
   useCancelMusicRequestMutation,
   useGetMusicRequestsQuery,
   useGetMusicSourcesQuery,
+  useGetSuggestionsQuery,
   useGetPendingQuery,
   useGetRemovalsQuery,
   usePublishMusicMutation,
@@ -21,6 +22,7 @@ import AddListTab from '../components/curation/AddListTab';
 import ArtistsTab from '../components/curation/ArtistsTab';
 import FreeMusicTab from '../components/curation/FreeMusicTab';
 import ScheduleTab from '../components/curation/ScheduleTab';
+import SuggestedTab from '../components/curation/SuggestedTab';
 import IngestPanel from '../components/IngestPanel';
 import { useAuth, useToast } from '../store/hooks';
 import { THESAURARIUM } from '../thesaurarium';
@@ -293,6 +295,7 @@ const TABS = [
   { key: 'requests', label: 'Requests', admin: false, needs: null },
   { key: 'add', label: 'Add a list', admin: false, needs: 'lookup' },
   { key: 'free', label: 'Free music', admin: false, needs: 'jamendo' },
+  { key: 'suggested', label: 'Suggested', admin: false, needs: 'lookup' },
   { key: 'pending', label: 'Pending', admin: true, needs: null },
   { key: 'removed', label: 'Removed', admin: true, needs: null },
   { key: 'schedule', label: 'Schedule', admin: true, needs: 'lookup' },
@@ -306,8 +309,11 @@ const CurationPage = () => {
   const [params, setParams] = useSearchParams();
   const { data: sources } = useGetMusicSourcesQuery();
   const ready = { lookup: Boolean(sources?.spotify || sources?.deezer), jamendo: Boolean(sources?.jamendo) };
+  const { data: suggestions = [] } = useGetSuggestionsQuery(undefined, { skip: !ready.lookup });
   const tabs = TABS.filter(option =>
-    (!option.admin || hasRole('Admin')) && (option.needs === null || ready[option.needs]));
+    (!option.admin || hasRole('Admin'))
+    && (option.needs === null || ready[option.needs])
+    && (option.key !== 'suggested' || suggestions.length > 0));
   const tab: Tab = tabs.find(option => option.key === params.get('tab'))?.key ?? 'requests';
 
   return (
@@ -330,6 +336,7 @@ const CurationPage = () => {
       {tab === 'requests' && <RequestsList />}
       {tab === 'add' && <AddListTab />}
       {tab === 'free' && <FreeMusicTab />}
+      {tab === 'suggested' && <SuggestedTab />}
       {tab === 'pending' && <PendingList />}
       {tab === 'removed' && <RemovedList />}
       {tab === 'schedule' && <ScheduleTab />}

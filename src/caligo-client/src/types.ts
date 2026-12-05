@@ -198,6 +198,27 @@ export interface ContentComment {
   contentId: number;
   author: string;
   comment: string;
+  at?: number | null;
+}
+
+export interface SongMoment {
+  commentId: number;
+  at: number;
+  author: string;
+  comment: string;
+}
+
+export interface SongLyrics {
+  plain: string | null;
+  synced: string | null;
+  instrumental: boolean;
+  sourceName: string;
+  sourceUrl: string;
+}
+
+export interface SongNote {
+  note: string;
+  updatedAt: string;
 }
 
 export interface SeriesSummary {
@@ -285,6 +306,7 @@ export interface ReleaseDetail {
   coverUri: string | null;
   artists: Named[];
   tracks: Track[];
+  genres?: string[] | null;
 }
 
 export interface Plan {
@@ -334,6 +356,12 @@ export interface Recommendation {
   kind: ContentKind;
   reason: string | null;
   date: string | null;
+}
+
+export interface LovedSong {
+  contentId: number;
+  title: string;
+  reason: string;
 }
 
 export interface StreamingNotification {

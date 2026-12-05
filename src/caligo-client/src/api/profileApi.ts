@@ -1,5 +1,5 @@
 import { caligoApi } from '../store/api';
-import type { Plan, Recommendation, Spending, StreamingNotification, StreamingProfile, WatchEntry } from '../types';
+import type { LovedSong, Plan, Recommendation, Spending, StreamingNotification, StreamingProfile, WatchEntry } from '../types';
 
 export interface NewProfile {
   firstName: string;
@@ -18,7 +18,7 @@ export const profileApi = caligoApi.injectEndpoints({
     createStreamingProfile: build.mutation<StreamingProfile, NewProfile>({
       query: body => ({ url: '/api/me/streaming-profile', method: 'POST', data: body }),
       invalidatesTags: (_result, error) =>
-        (error ? [] : ['Profile', 'Spending', 'History', 'Recommendations', 'Notifications', 'Interaction'])
+        (error ? [] : ['Profile', 'Spending', 'History', 'Recommendations', 'Love', 'Notifications', 'Interaction'])
     }),
 
     getPlans: build.query<Plan[], void>({
@@ -41,6 +41,11 @@ export const profileApi = caligoApi.injectEndpoints({
       providesTags: ['Recommendations']
     }),
 
+    getLove: build.query<LovedSong[], void>({
+      query: () => '/api/me/love',
+      providesTags: ['Love']
+    }),
+
     getNotifications: build.query<StreamingNotification[], void>({
       query: () => '/api/me/notifications',
       providesTags: ['Notifications']
@@ -55,5 +60,6 @@ export const {
   useGetSpendingQuery,
   useGetHistoryQuery,
   useGetRecommendationsQuery,
+  useGetLoveQuery,
   useGetNotificationsQuery
 } = profileApi;

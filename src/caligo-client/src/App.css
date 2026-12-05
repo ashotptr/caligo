@@ -1528,6 +1528,34 @@ a.tag:hover {
   color: var(--text-muted);
 }
 
+.lyric-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 760px;
+}
+
+.lyric-line {
+  display: block;
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+span.lyric-line {
+  cursor: default;
+}
+
+.lyric-lines li.current .lyric-line {
+  color: var(--text-main);
+  font-weight: 600;
+}
+
 .facts {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -2574,6 +2602,13 @@ a.tag:hover {
   padding: 0 0 24px 16px;
 }
 
+.anime-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
 .title-actions {
   padding: 20px 0 0;
 }
@@ -2787,6 +2822,63 @@ a.tag:hover {
 .player-seek input {
   width: 260px;
   accent-color: var(--accent);
+}
+
+.seek-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.moment-dots {
+  position: absolute;
+  inset: 0 8px;
+  pointer-events: none;
+}
+
+.moment-dots span {
+  position: absolute;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: var(--text-main);
+  opacity: 0.8;
+}
+
+.np-moment {
+  color: var(--text-main);
+  font-style: italic;
+}
+
+.moment-chip {
+  margin-right: 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.moment-chip:hover {
+  color: var(--text-main);
+  border-color: var(--text-muted);
+}
+
+.moment-tick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.song-note textarea {
+  width: 100%;
 }
 
 .volume-control {
@@ -3173,6 +3265,140 @@ a.tag:hover {
   transform: scale(0.9);
 }
 
+.chat-room-card:disabled,
+.chat-room-card:disabled:hover {
+  opacity: 0.4;
+  background-color: #111;
+  border-color: transparent;
+  transform: none;
+  cursor: default;
+}
+
+.chat-header-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-me,
+.chat-me:hover {
+  padding: 0;
+  background: none;
+  border: none;
+  transform: none;
+}
+
+.chat-me-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-avatar {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background-color: #1a1a1a;
+  object-fit: cover;
+  filter: grayscale(1);
+}
+
+.chat-avatar.empty {
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.chat-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: -8px 0 12px;
+}
+
+.chat-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.chat-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 100%;
+}
+
+.chat-line-body {
+  min-width: 0;
+}
+
+.chat-line-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 2px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.chat-line-nick {
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.chat-line.mine .chat-line-nick {
+  color: var(--accent);
+}
+
+.chat-line-text {
+  font-size: 14px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-notice {
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.chat-count {
+  align-self: center;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.avatar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 8px;
+  max-height: 60vh;
+  overflow-y: auto;
+  margin-bottom: 16px;
+}
+
+.avatar-choice {
+  display: flex;
+  justify-content: center;
+  padding: 4px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+
+.avatar-choice:hover,
+.avatar-choice.chosen {
+  background: none;
+  border-color: var(--accent);
+  transform: none;
+}
+
 @media (max-width: 900px) {
   .sidebar {
     left: -100%;
@@ -3364,6 +3590,10 @@ a.tag:hover {
   .player-seek input {
     width: 100%;
     margin: 0;
+  }
+
+  .seek-wrap {
+    flex: 1;
   }
 
   .player-skip {

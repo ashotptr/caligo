@@ -61,6 +61,7 @@ const App = () => {
           <NavLink to="/" end className="nav-btn">Posts</NavLink>
           <Link to={THESAURARIUM} className={`nav-btn${thesaurariumActive ? ' active' : ''}`}>Thesaurarium</Link>
           <NavLink to="/listen" className="nav-btn">Radio</NavLink>
+          <NavLink to="/chat-rooms" className="nav-btn">Chat Rooms</NavLink>
           <NavLink to="/omniscient" className="nav-btn">Omniscient AI</NavLink>
 
           {isAuthenticated && <div className="nav-divider" />}

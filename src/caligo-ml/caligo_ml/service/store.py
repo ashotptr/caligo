@@ -4,6 +4,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     Column,
     DateTime,
@@ -70,6 +71,64 @@ artist_news = Table(
     Column("source", String(200), nullable=False),
     Column("found_at", DateTime(timezone=True), nullable=False),
     UniqueConstraint("artist_id", "link", name="artist_news_artist_link"),
+)
+
+lyrics = Table(
+    "lyrics", metadata,
+    Column("content_id", Integer, primary_key=True, autoincrement=False),
+    Column("path", String(600), nullable=False),
+    Column("plain", Text),
+    Column("synced", Text),
+    Column("instrumental", Boolean, nullable=False),
+    Column("found", Boolean, nullable=False),
+    Column("checked_at", DateTime(timezone=True), nullable=False),
+)
+
+outside_artists = Table(
+    "outside_artist", metadata,
+    Column("artist_id", Integer, primary_key=True, autoincrement=False),
+    Column("name", String(255), nullable=False),
+    Column("deezer_id", BigInteger),
+    Column("fans", Integer),
+    Column("related", JSON, nullable=False),
+    Column("tags", JSON, nullable=False),
+    Column("checked_at", DateTime(timezone=True), nullable=False),
+)
+
+outside_tracks = Table(
+    "outside_track", metadata,
+    Column("content_id", Integer, primary_key=True, autoincrement=False),
+    Column("deezer_id", BigInteger),
+    Column("bpm", Float),
+    Column("rank", Integer),
+    Column("checked_at", DateTime(timezone=True), nullable=False),
+)
+
+music_suggestions = Table(
+    "music_suggestion", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("deezer_id", BigInteger, nullable=False),
+    Column("match_key", String(520), nullable=False, index=True),
+    Column("title", String(500), nullable=False),
+    Column("artist", String(255), nullable=False),
+    Column("cover", String(500)),
+    Column("release_date", String(10)),
+    Column("score", Float, nullable=False),
+    Column("reason", String(200), nullable=False),
+    Column("status", String(10), nullable=False, index=True),
+    Column("suggested_at", DateTime(timezone=True), nullable=False),
+    Column("decided_at", DateTime(timezone=True)),
+    UniqueConstraint("deezer_id", name="music_suggestion_deezer_id"),
+)
+
+love_predictions = Table(
+    "love_prediction", metadata,
+    Column("user_id", Integer, primary_key=True, autoincrement=False),
+    Column("position", Integer, primary_key=True, autoincrement=False),
+    Column("content_id", Integer, nullable=False),
+    Column("score", Float, nullable=False),
+    Column("reason", String(200), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
 )
 
 predictions = Table(

@@ -3,6 +3,7 @@ namespace Caligo.Catalog.Domain.Contents;
 public class Content
 {
     public const int MaxTitleLength = 500;
+    public const int MaxDescriptionLength = 2000;
 
     public int ContentId { get; set; }
 

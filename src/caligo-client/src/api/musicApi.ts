@@ -24,6 +24,15 @@ export interface RemovalPreview {
   stats: RemovalStats;
 }
 
+export interface MusicSuggestion {
+  id: number;
+  title: string;
+  artist: string;
+  cover: string | null;
+  releaseDate: string | null;
+  reason: string;
+}
+
 export type RemovalStatus = 'removing' | 'removed' | 'failed' | 'restoring' | 'restored';
 
 export interface Removal {
@@ -189,6 +198,21 @@ export const musicApi = caligoApi.injectEndpoints({
       invalidatesTags: ['MusicRequests']
     }),
 
+    getSuggestions: build.query<MusicSuggestion[], void>({
+      query: () => '/api/music/suggestions',
+      providesTags: ['Suggestions']
+    }),
+
+    queueSuggestion: build.mutation<MusicRequest, number>({
+      query: id => ({ url: `/api/music/suggestions/${id}/queue`, method: 'POST' }),
+      invalidatesTags: ['Suggestions', 'MusicRequests']
+    }),
+
+    dismissSuggestion: build.mutation<void, number>({
+      query: id => ({ url: `/api/music/suggestions/${id}/dismiss`, method: 'POST' }),
+      invalidatesTags: ['Suggestions']
+    }),
+
     addMusicList: build.mutation<ListResult, string>({
       query: text => ({ url: '/api/music/lists', method: 'POST', data: { text } }),
       invalidatesTags: ['MusicRequests', 'Schedule']
@@ -295,6 +319,9 @@ export const musicApi = caligoApi.injectEndpoints({
 
 export const {
   useGetMusicSourcesQuery,
+  useGetSuggestionsQuery,
+  useQueueSuggestionMutation,
+  useDismissSuggestionMutation,
   useGetWatchedArtistsQuery,
   useSetArtistWatchedMutation,
   useScanNewReleasesMutation,

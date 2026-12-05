@@ -15,7 +15,7 @@ from sqlalchemy import func, insert, select, text, update
 from caligo_ml.datasets import GENRES
 from caligo_ml.deep.encoder import TextEncoder
 from caligo_ml.features.audio import columns
-from caligo_ml.service import jobs, scoring, telemetry
+from caligo_ml.service import jobs, love, scoring, suggest, telemetry
 from caligo_ml.service.library import private_folder, private_path, song_key, song_uri
 from caligo_ml.service.state import State
 from caligo_ml.service.store import (
@@ -25,6 +25,7 @@ from caligo_ml.service.store import (
     comments,
     drift,
     job_runs,
+    lyrics,
     predictions,
     problems,
     release_info,
@@ -277,6 +278,44 @@ def release_details(request: Request, kind: Literal["album", "single"],
     if info is None or not info["summary"]:
         raise HTTPException(404, "Nothing is known about this release yet.")
     return source_view(info)
+
+
+@app.get("/lyrics/{content_id}")
+def song_lyrics(request: Request, content_id: Annotated[int, Path(ge=1, le=999_999_999)]):
+    state = ml(request)
+    with state.engine.connect() as connection:
+        row = connection.execute(select(lyrics).where(lyrics.c.content_id == content_id)).mappings().first()
+    root = state.settings.music_root
+    gone = root is not None and row is not None and not (root / row["path"]).is_file()
+    if row is None or not row["found"] or gone or private_path(root, row["path"]):
+        raise HTTPException(404, "No lyrics for this song.")
+    return {"plain": row["plain"], "synced": row["synced"], "instrumental": row["instrumental"],
+            "sourceName": "LRCLIB", "sourceUrl": "https://lrclib.net"}
+
+
+@app.get("/love/{user_id}")
+def loved_songs(request: Request, user_id: Annotated[int, Path(ge=1, le=999_999_999)]):
+    return love.love_for(ml(request).engine, user_id)
+
+
+@app.get("/suggestions")
+def suggested_music(request: Request):
+    return suggest.open_suggestions(ml(request).engine)
+
+
+@app.get("/suggestions/{suggestion_id}")
+def suggested_album(request: Request, suggestion_id: Annotated[int, Path(ge=1, le=999_999_999)]):
+    found = suggest.open_suggestion(ml(request).engine, suggestion_id)
+    if found is None:
+        raise HTTPException(404, "No such suggestion.")
+    return found
+
+
+@app.post("/suggestions/{suggestion_id}/{decision}", status_code=204)
+def decide_suggestion(request: Request, suggestion_id: Annotated[int, Path(ge=1, le=999_999_999)],
+                      decision: Literal["queued", "dismissed"]):
+    if not suggest.decide(ml(request).engine, suggestion_id, decision):
+        raise HTTPException(404, "No such suggestion.")
 
 
 @app.get("/news/recent")

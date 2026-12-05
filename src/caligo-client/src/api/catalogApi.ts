@@ -27,7 +27,10 @@ export interface ContentListArgs {
 export interface ReleaseListArgs {
   query?: string;
   artistId?: string;
+  genre?: string;
 }
+
+export const ANIME_GENRE = 'anime';
 
 export const catalogApi = caligoApi.injectEndpoints({
   endpoints: build => ({
@@ -61,6 +64,11 @@ export const catalogApi = caligoApi.injectEndpoints({
     getSimilar: build.query<SimilarContent[], number>({
       query: id => `/api/content/${id}/similar`,
       providesTags: (_result, _error, id) => [{ type: 'Content', id }]
+    }),
+
+    setDescription: build.mutation<void, { contentId: number; description: string }>({
+      query: ({ contentId, description }) => ({ url: `/api/content/${contentId}/description`, method: 'PUT', data: { description } }),
+      invalidatesTags: (_result, error, { contentId }) => (error ? [] : [{ type: 'Content', id: contentId }])
     }),
 
     getMedia: build.query<MediaInfo, number>({
@@ -117,6 +125,11 @@ export const catalogApi = caligoApi.injectEndpoints({
       providesTags: ['Releases']
     }),
 
+    setAnimeScore: build.mutation<void, { albumId: number; on: boolean }>({
+      query: ({ albumId, on }) => ({ url: `/api/music/albums/${albumId}/anime`, method: on ? 'PUT' : 'DELETE' }),
+      invalidatesTags: (_result, error) => (error ? [] : ['Releases', 'ContentList', 'Content'])
+    }),
+
     getArtists: build.query<ArtistSummary[], string>({
       query: term => ({ url: '/api/artists', params: { query: term || undefined } }),
       providesTags: ['Artists']
@@ -160,6 +173,7 @@ export const {
   useFindContentQuery,
   useGetContentQuery,
   useGetSimilarQuery,
+  useSetDescriptionMutation,
   useGetMediaQuery,
   useGetMediaInboxQuery,
   useQueueMediaMutation,
@@ -167,6 +181,7 @@ export const {
   useGetReleasesInfiniteQuery,
   useGetReleaseArtistsQuery,
   useGetReleaseQuery,
+  useSetAnimeScoreMutation,
   useGetArtistsQuery,
   useGetArtistQuery,
   useGetSeriesListQuery,

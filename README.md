@@ -5,9 +5,9 @@ Everything runs in Docker containers and starts with one command.
 
 ### What you can do
 * **Posts:** Read, write and schedule posts, clap for them, and get new posts by email.
-* **Thesaurarium:** One catalog for films, series, episodes, actors, artists, albums and songs, with album covers, search, ratings, reviews, comments and personal collections.
+* **Thesaurarium:** One catalog for films, series, episodes, actors, artists, albums and songs, with album covers, search, ratings, reviews, comments, lyrics, private notes and personal collections.
 * **Radio:** One live stream for every listener, with several ways to listen. Songs from the Thesaurarium can be queued to the live radio.
-* **Chat Rooms:** Public chat rooms, called frequencies.
+* **Chat Rooms:** Public chat rooms, with a picked character next to each message.
 * **Omniscient AI:** Ask about music, artists or lyrics.
 * **Ingest:** Writers and admins add albums from a Spotify link, a search or a whole list. New albums stay private until an admin publishes them. Admins can also remove an album and restore it later.
 * **Video:** Films and episodes are packaged for HLS and DASH and played in the browser.
@@ -34,10 +34,10 @@ Background services. Analytics counts post views, claps, video playback and radi
 Link previews, in Node.js. When a link to the site is shared in a chat app or on social media, the preview shows that page's title, a short description and a card image. The service answers link crawlers with Open Graph tags, draws the cards with Puppeteer, keeps them in its own PostgreSQL database through Prisma, and redraws a post's card when Kafka reports that it was published, edited or deleted.
 
 ### `src/caligo-ml`
-Machine learning in Python. It gives each song a genre and a mood, finds songs that sound alike, picks album colours and checks comments for spam and toxicity. It has its own README.
+Machine learning in Python. It gives each song a genre and a mood, finds songs that sound alike, picks album colours, predicts the songs each person will probably love and checks comments for spam and toxicity. It has its own README.
 
 ### `deploy`
-Docker Compose files for development, production and the lab, and the images for Caligo and Liquidsoap.
+Docker Compose files for development, production and the lab, and the images for Caligo, Liquidsoap and AngelicKernel, the chat server.
 
 ### Data
 Everything the project stores lives in folders, not in Docker volumes:

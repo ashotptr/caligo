@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useGetContentQuery, useGetMediaQuery, useGetSimilarQuery } from '../api/catalogApi';
 import { useGetSongAnalysisQuery } from '../api/mlApi';
 import { SHOW_VIDEO, catalogError, formatCount, formatDay, formatDuration, formatRating, isVideo, kindLabel, statusOf } from '../catalog';
+import AboutSong from '../components/AboutSong';
 import CastPayAdmin from '../components/CastPayAdmin';
 import CommentsSection from '../components/CommentsSection';
 import DetailHeader from '../components/DetailHeader';
@@ -11,6 +12,8 @@ import MoreLikeThis from '../components/MoreLikeThis';
 import RadioQueueButton from '../components/RadioQueueButton';
 import ReviewsSection from '../components/ReviewsSection';
 import RotationButton from '../components/RotationButton';
+import SongLyrics from '../components/SongLyrics';
+import SongNoteBox from '../components/SongNoteBox';
 import SongSound from '../components/SongSound';
 import { DownloadIcon } from '../components/TrackList';
 import VideoPlayer from '../components/VideoPlayer';
@@ -28,7 +31,7 @@ const ContentDetailPage = () => {
   const { id } = useParams<{ id: string }>();
   const { hasRole, isAuthenticated } = useAuth();
   const { addToCollection } = useCollections();
-  const { mode, current, playTracks, position } = usePlayer();
+  const { mode, current, playTracks, position, seek } = usePlayer();
   const isAdmin = hasRole('Admin');
 
   const contentId = Number(id);
@@ -77,6 +80,14 @@ const ContentDetailPage = () => {
     }], 0);
   };
 
+  const playFrom = (seconds: number) => {
+    if (!playingThis) {
+      play();
+    }
+
+    seek(seconds);
+  };
+
   return (
     <article className="post-detail">
       <Link to={TITLES} className="back-link">← Thesaurarium</Link>
@@ -98,7 +109,7 @@ const ContentDetailPage = () => {
         </p>
       )}
 
-      {content.description && <p className="content-description">{content.description}</p>}
+      {content.kind !== 'song' && content.description && <p className="content-description">{content.description}</p>}
 
       {media?.playable && (
         <section className="catalog-section">
@@ -131,6 +142,15 @@ const ContentDetailPage = () => {
       )}
 
       {isAdmin && song?.audioUri && <RotationButton contentId={content.contentId} />}
+
+      {content.kind === 'song' && (
+        <AboutSong
+          key={content.contentId}
+          contentId={content.contentId}
+          description={content.description}
+          canEdit={hasRole('Admin', 'Writer')}
+        />
+      )}
 
       {sound && (
         <section className="catalog-section">
@@ -262,14 +282,17 @@ const ContentDetailPage = () => {
         )}
       </dl>
 
-      {song?.lyrics && (
-        <section className="catalog-section">
-          <h2>Lyrics</h2>
-          <p className="lyrics">{song.lyrics}</p>
-        </section>
+      {song && (
+        <SongLyrics
+          key={content.contentId}
+          contentId={content.contentId}
+          written={song.lyrics}
+          playing={playingThis}
+          onSeek={song.audioUri ? playFrom : undefined}
+        />
       )}
 
-      {song && !song.lyrics && (
+      {song && (
         <p className="post-meta lyrics-link">
           <a
             href={`https://genius.com/search?q=${encodeURIComponent([song.artists[0]?.name, content.title].filter(Boolean).join(' '))}`}
@@ -284,6 +307,7 @@ const ContentDetailPage = () => {
       <section className="catalog-section">
         <h2>Yours</h2>
         <YourActivity content={content} position={() => (playingThis ? position() : null)} />
+        {content.kind === 'song' && <SongNoteBox key={content.contentId} contentId={content.contentId} />}
       </section>
 
       {similar.length > 0 && (
@@ -309,7 +333,12 @@ const ContentDetailPage = () => {
       )}
 
       <ReviewsSection contentId={content.contentId} />
-      <CommentsSection contentId={content.contentId} />
+      <CommentsSection
+        contentId={content.contentId}
+        playing={playingThis}
+        position={() => (playingThis ? position() : null)}
+        onMoment={song?.audioUri ? playFrom : undefined}
+      />
     </article>
   );
 };

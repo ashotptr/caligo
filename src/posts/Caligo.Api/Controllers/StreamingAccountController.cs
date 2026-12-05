@@ -17,11 +17,13 @@ public class StreamingAccountController : ApiControllerBase
 {
     private readonly StreamingAccountService _accounts;
     private readonly ActivityService _activity;
+    private readonly LoveService _love;
 
-    public StreamingAccountController(StreamingAccountService accounts, ActivityService activity)
+    public StreamingAccountController(StreamingAccountService accounts, ActivityService activity, LoveService love)
     {
         _accounts = accounts;
         _activity = activity;
+        _love = love;
     }
 
     [HttpGet("streaming-profile")]
@@ -53,6 +55,10 @@ public class StreamingAccountController : ApiControllerBase
     [HttpGet("recommendations")]
     public async Task<IActionResult> GetRecommendations(CancellationToken cancellationToken) =>
         Respond(await _activity.GetRecommendationsAsync(CurrentCaller(), cancellationToken));
+
+    [HttpGet("love")]
+    public async Task<IActionResult> GetLove(CancellationToken cancellationToken) =>
+        Respond(await _love.GetAsync(CurrentCaller(), cancellationToken));
 
     [HttpGet("notifications")]
     public async Task<IActionResult> GetNotifications(CancellationToken cancellationToken) =>

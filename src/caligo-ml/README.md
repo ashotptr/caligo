@@ -8,6 +8,10 @@ The models are trained on public datasets, locally or on Kaggle, and served by a
 * **More like this:** Songs that sound alike, found from what a CNN hears in each song.
 * **Album colours:** An accent colour for each album page, taken from its cover.
 * **Moderation:** Comments are checked for spam and toxicity. Admins see the flagged comments and the rule that flagged them.
+* **You'll probably love:** Up to ten songs each person hasn't heard yet, each with a short reason. Matrix factorisation (ALS) on plays, likes and ratings is blended with genre, artist, mood and data from Deezer and MusicBrainz, and the list is only shown when it beats the most played songs and the genre recommendations.
+* **Suggested albums:** Each week, albums by artists close to the most loved ones, for curators to add or dismiss.
+* **Lyrics:** Lyrics from LRCLIB, with the sung line lit while the song plays.
+* **Chat characters:** Pictures put in `data/<env>/avatars/own` become chat characters, cropped and made grey.
 
 ### `caligo_ml/algorithms`
 Algorithms written from scratch with NumPy: softmax regression, linear regression by gradient descent, a two-layer neural network and matrix factorisation (ALS). RIPPER learns readable rules that show why a comment was flagged.

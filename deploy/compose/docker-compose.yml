@@ -65,6 +65,7 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_INDEX_SIZE_MAX_BYTES: 1048576
     ports:
       - "9092:9092"
     volumes:
@@ -162,6 +163,7 @@ services:
       Media__Enabled: "true"
       Media__SigningKey: ${MEDIA_SIGNING_KEY:-dev-media-signing-key-0123456789abcdef}
       Media__IncomingPath: "/media/incoming"
+      Chat__Host: angelic
     volumes:
       - ../../src/caligo/public_html:/caligo/public_html:ro
       - ../../src/caligo/data:/caligo/data:ro
@@ -289,11 +291,14 @@ services:
       ML_CATALOG_DATABASE_URL: "postgresql+psycopg://postgres:postgres@postgres:5432/caligodb"
       ML_MUSIC_ROOT: /music
       ML_SCHEDULE: ${ML_SCHEDULE:-on}
+      ML_AVATARS: /data/avatars
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://aspire-dashboard:18890"
       OTEL_SERVICE_NAME: caligo-ml
     volumes:
       - ../../data/dev/ml:/data/ml:ro
       - ../../src/caligo/public_html:/music:ro
+      - ../../data/dev/avatars/own:/data/avatars/own:ro
+      - ../../data/dev/avatars/made:/data/avatars/made
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=4)"]
       interval: 15s
@@ -347,11 +352,35 @@ services:
         VITE_API_URL: ""
     ports:
       - "8080:80"
+    volumes:
+      - ../../data/dev/avatars/made:/usr/share/nginx/avatars:ro
     networks:
       - default
       - caligo
     depends_on:
       - caligo-api
+
+  angelic:
+    build:
+      context: ../angelic
+    profiles: ["chat"]
+    init: true
+    environment:
+      ANGELIC_MEMORY: 256M
+    volumes:
+      - ../../data/dev/angelic:/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    pids_limit: 64
+    mem_limit: 448m
+    cpus: 0.5
+    networks:
+      - default
 
   caligo:
     build:

@@ -1,16 +1,35 @@
 import { useSearchParams } from 'react-router-dom';
-import { useGetReleasesInfiniteQuery } from '../api/catalogApi';
+import { ANIME_GENRE, useGetReleasesInfiniteQuery } from '../api/catalogApi';
 import { catalogError, yearOf } from '../catalog';
 import CoverCard from '../components/CoverCard';
 import ThesaurariumNav from '../components/ThesaurariumNav';
 import { releasePath } from '../thesaurarium';
 
 const ThesaurariumPage = () => {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const query = params.get('query') ?? '';
   const artistId = params.get('artistId') ?? '';
+  const genre = params.get('genre') === ANIME_GENRE ? ANIME_GENRE : '';
 
-  const list = useGetReleasesInfiniteQuery({ query: query || undefined, artistId: artistId || undefined });
+  const list = useGetReleasesInfiniteQuery({
+    query: query || undefined,
+    artistId: artistId || undefined,
+    genre: genre || undefined
+  });
+  const anime = useGetReleasesInfiniteQuery({ genre: ANIME_GENRE });
+  const hasAnime = (anime.currentData?.pages[0]?.items.length ?? 0) > 0;
+
+  const show = (value: string) => {
+    const next = new URLSearchParams(params);
+
+    if (value) {
+      next.set('genre', value);
+    } else {
+      next.delete('genre');
+    }
+
+    setParams(next);
+  };
 
   const releases = list.currentData?.pages.flatMap(page => page.items) ?? [];
   const loading = list.isFetching && !list.currentData;
@@ -20,11 +39,20 @@ const ThesaurariumPage = () => {
       ? catalogError(list.error, 'Could not load the Thesaurarium.')
       : null;
 
-  const filtered = query !== '' || artistId !== '';
+  const filtered = query !== '' || artistId !== '' || genre !== '';
 
   return (
     <div>
       <ThesaurariumNav />
+
+      {(hasAnime || genre !== '') && (
+        <div className="catalog-filters">
+          <div className="tabs" role="group" aria-label="Show">
+            <button type="button" aria-pressed={genre === ''} onClick={() => show('')}>All</button>
+            <button type="button" aria-pressed={genre === ANIME_GENRE} onClick={() => show(ANIME_GENRE)}>Anime scores</button>
+          </div>
+        </div>
+      )}
 
       {loading && <p className="status-line">Loading...</p>}
       {error && <p className="form-error">{error}</p>}

@@ -45,6 +45,8 @@ namespace Caligo.Catalog.Infrastructure.Persistence
         public DbSet<UserContentInteraction> Interactions => Set<UserContentInteraction>();
         public DbSet<WatchHistory> WatchHistory => Set<WatchHistory>();
         public DbSet<Comment> Comments => Set<Comment>();
+        public DbSet<CommentMoment> CommentMoments => Set<CommentMoment>();
+        public DbSet<SongNote> SongNotes => Set<SongNote>();
         public DbSet<NotificationReason> NotificationReasons => Set<NotificationReason>();
         public DbSet<Notification> Notifications => Set<Notification>();
         public DbSet<CurrentContentRecommendation> Recommendations => Set<CurrentContentRecommendation>();
@@ -74,6 +76,7 @@ namespace Caligo.Catalog.Infrastructure.Persistence
         public DbSet<MusicLicence> MusicLicences => Set<MusicLicence>();
         public DbSet<MusicArtistWatch> MusicArtistWatches => Set<MusicArtistWatch>();
         public DbSet<Music.MusicWorkerRow> MusicWorker => Set<Music.MusicWorkerRow>();
+        public DbSet<Chat.ChatProfileRow> ChatProfiles => Set<Chat.ChatProfileRow>();
 
         public DbSet<PopularContentRow> PopularContent => Set<PopularContentRow>();
         public DbSet<ActiveUserRow> ActiveUsers => Set<ActiveUserRow>();
@@ -141,6 +144,16 @@ namespace Caligo.Catalog.Infrastructure.Persistence
             {
                 comment.ToTable("comment").HasKey(e => e.CommentId);
                 comment.Property(e => e.Text).HasColumnName("comment");
+            });
+            model.Entity<CommentMoment>(moment =>
+            {
+                moment.ToTable("commentmoment").HasKey(e => e.CommentId);
+                moment.Property(e => e.CommentId).ValueGeneratedNever();
+            });
+            model.Entity<SongNote>(note =>
+            {
+                note.ToTable("songnote").HasKey(e => new { e.UserId, e.ContentId });
+                note.Property(e => e.UpdatedAt).HasColumnType(Timestamp);
             });
             model.Entity<NotificationReason>().ToTable("notification_reasons").HasKey(e => e.ReasonId);
             model.Entity<Notification>(notification =>
@@ -255,6 +268,13 @@ namespace Caligo.Catalog.Infrastructure.Persistence
                 worker.Property(e => e.WindowStartedAt).HasColumnType(Timestamp);
                 worker.Property(e => e.LastScanAt).HasColumnType(Timestamp);
                 worker.Property(e => e.UpdatedAt).HasColumnType(Timestamp);
+            });
+
+            model.Entity<Chat.ChatProfileRow>(profile =>
+            {
+                profile.ToTable("chatprofile").HasKey(e => e.UserId);
+                profile.Property(e => e.UserId).ValueGeneratedNever();
+                profile.Property(e => e.UpdatedAt).HasColumnType(Timestamp);
             });
 
             model.Entity<PopularContentRow>().HasNoKey().ToView("popularcontent");

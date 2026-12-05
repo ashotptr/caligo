@@ -12,13 +12,14 @@ from sqlalchemy import delete, insert, select, text, update
 from caligo_ml.datasets import MOODS
 from caligo_ml.evaluation import category_psi, drift_status, psi, reference_bins
 from caligo_ml.features import audio, covers
-from caligo_ml.service import gather, scoring, telemetry
+from caligo_ml.service import avatars, gather, love, scoring, suggest, telemetry
 from caligo_ml.service.store import albums, comments, drift, job_runs, predictions, problems, songs, upsert
 
 log = logging.getLogger("caligo-ml")
 SONGS_PER_RUN = 50
 INTERVALS = {"score_songs": 3600, "album_palettes": 6 * 3600, "moderate_backlog": 600, "drift_report": 24 * 3600,
-             "gather_info": 1800, "gather_news": 3600}
+             "gather_info": 1800, "gather_news": 3600, "avatars": 600, "gather_lyrics": 1800,
+             "gather_outside": 1800, "predict_love": 24 * 3600, "suggest_music": 7 * 24 * 3600}
 MINIMUM_SONGS_FOR_DRIFT = 30
 
 
@@ -370,7 +371,10 @@ def drift_report(state):
 
 
 JOBS = {"score_songs": score_songs, "album_palettes": album_palettes, "moderate_backlog": moderate_backlog,
-        "drift_report": drift_report, "gather_info": gather.gather_info, "gather_news": gather.gather_news}
+        "drift_report": drift_report, "gather_info": gather.gather_info, "gather_news": gather.gather_news,
+        "avatars": lambda state: avatars.make_avatars(state.settings.avatars), "gather_lyrics": gather.gather_lyrics,
+        "gather_outside": gather.gather_outside, "predict_love": love.predict_love,
+        "suggest_music": suggest.suggest_music}
 
 
 def run(state, name):
@@ -403,5 +407,7 @@ async def schedule(state, startup_delay=60, tick=30):
             if time.monotonic() >= due[name]:
                 detail = await asyncio.to_thread(run, state, name)
                 again = 60 if name == "score_songs" and detail.get("remaining") else INTERVALS[name]
+                if isinstance(detail, dict) and isinstance(detail.get("again"), int):
+                    again = detail["again"]
                 due[name] = time.monotonic() + again
         await asyncio.sleep(tick)

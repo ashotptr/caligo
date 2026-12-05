@@ -5,6 +5,7 @@ COPY requirements-train.txt ./
 RUN pip install --no-cache-dir -r requirements-train.txt
 COPY requirements-serve.txt ./
 RUN pip install --no-cache-dir -r requirements-serve.txt
+ARG OS_REFRESH
 RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* && pip uninstall -y pip
 COPY caligo_ml/deep/encoder_fetch.py /tmp/encoder_fetch.py
 RUN python /tmp/encoder_fetch.py /app/encoder && rm /tmp/encoder_fetch.py

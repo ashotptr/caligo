@@ -85,9 +85,9 @@ public class ActivityService
     }
 
     public async Task<Result<CommentDto>> AddCommentAsync(
-        int contentId, string? text, Caller caller, CancellationToken cancellationToken = default)
+        int contentId, string? text, float? at, Caller caller, CancellationToken cancellationToken = default)
     {
-        var problem = Comment.Validate(text);
+        var problem = Comment.Validate(text) ?? CommentMoment.Validate(at, null);
 
         if (problem is not null)
         {
@@ -101,8 +101,18 @@ public class ActivityService
             return failure;
         }
 
+        if (at is { } seconds)
+        {
+            var late = CommentMoment.Validate(seconds, await _catalog.DurationOfAsync(contentId, cancellationToken));
+
+            if (late is not null)
+            {
+                return Result<CommentDto>.Invalid(late);
+            }
+        }
+
         return Result<CommentDto>.Ok(await _activity.AddCommentAsync(
-            contentId, who.UserId, text!.Trim(), cancellationToken));
+            contentId, who.UserId, text!.Trim(), at is { } moment ? MathF.Floor(moment) : null, cancellationToken));
     }
 
     public async Task<Result<WatchDto>> LogWatchAsync(

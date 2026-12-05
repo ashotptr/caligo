@@ -260,10 +260,27 @@ public class ThesaurariumServiceTests
     {
         var catalog = new Mock<ICatalogReader>();
 
-        catalog.Setup(c => c.GetReleasesAsync(null, 4, offset, CatalogService.MaxPageSize, It.IsAny<CancellationToken>()))
+        catalog.Setup(c => c.GetReleasesAsync(null, 4, null, offset, CatalogService.MaxPageSize, It.IsAny<CancellationToken>()))
                .ReturnsAsync(new PagedResult<ReleaseSummaryDto>());
 
-        await new CatalogService(catalog.Object).GetReleasesAsync("  ", 4, cursor, 1000);
+        await new CatalogService(catalog.Object).GetReleasesAsync("  ", 4, null, cursor, 1000);
+
+        catalog.VerifyAll();
+    }
+
+    [Theory]
+    [InlineData("  Anime ", "Anime")]
+    [InlineData("anime", "anime")]
+    [InlineData("   ", null)]
+    [InlineData(null, null)]
+    public async Task TheGenreFilter_IsTrimmedAndBlankMeansAll(string? genre, string? expected)
+    {
+        var catalog = new Mock<ICatalogReader>();
+
+        catalog.Setup(c => c.GetReleasesAsync(null, null, expected, 0, 10, It.IsAny<CancellationToken>()))
+               .ReturnsAsync(new PagedResult<ReleaseSummaryDto>());
+
+        await new CatalogService(catalog.Object).GetReleasesAsync(null, null, genre, null, 10);
 
         catalog.VerifyAll();
     }

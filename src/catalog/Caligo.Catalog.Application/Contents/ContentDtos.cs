@@ -126,7 +126,8 @@ public record AlbumDetailDto(
     DateOnly? ReleaseDate,
     string? CoverUri,
     List<NamedDto> Artists,
-    List<TrackDto> Tracks);
+    List<TrackDto> Tracks,
+    List<string>? Genres = null);
 
 public record SingleDetailDto(
     int SingleId,
@@ -136,6 +137,8 @@ public record SingleDetailDto(
     List<NamedDto> Artists,
     List<TrackDto> Tracks);
 
-public record CommentDto(int CommentId, int ContentId, string Author, string Comment);
+public record CommentDto(int CommentId, int ContentId, string Author, string Comment, float? At = null);
+
+public record MomentDto(int CommentId, float At, string Author, string Comment);
 
 public record SongMatchDto(int ContentId, int SongId, string Title, string Artist);

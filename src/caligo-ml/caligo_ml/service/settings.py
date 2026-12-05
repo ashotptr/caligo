@@ -19,6 +19,7 @@ class Settings:
     site_url: str | None = None
     api_url: str | None = None
     news_feeds: tuple[str, ...] = ()
+    avatars: Path | None = None
 
     @classmethod
     def from_env(cls):
@@ -32,4 +33,5 @@ class Settings:
             site_url=(os.getenv("ML_SITE_URL") or "").rstrip("/") or None,
             api_url=(os.getenv("ML_API_URL") or "").rstrip("/") or None,
             news_feeds=tuple(url.strip() for url in os.getenv("ML_NEWS_FEEDS", "").split(",") if url.strip()),
+            avatars=optional_path("ML_AVATARS"),
         )

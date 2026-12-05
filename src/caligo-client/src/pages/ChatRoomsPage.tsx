@@ -1,88 +1,216 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import api from '../api/axios';
 import Modal from '../components/Modal';
 import RadioVisualizer from '../components/RadioVisualizer';
+import { ChatGateway, avatarUrl } from '../chat/gateway';
+import type { ChatEvent, ChatLine, ChatPerson, ChatRoomInfo, ConnectionState } from '../chat/gateway';
 import { useAuth } from '../store/hooks';
-import { XmppChat, roomName } from '../chat/xmpp';
-import type { XmppStatus } from '../chat/xmpp';
 
-interface Room {
-  name: string;
-}
+const MAX_LENGTH = 400;
+const SET_SIZE = 48;
+const AVATAR_KEY = 'chatAvatar';
+const SET = Array.from({ length: SET_SIZE }, (_, index) => `set/${String(index + 1).padStart(2, '0')}`);
 
-type NewLine =
-  | { kind: 'system'; text: string }
-  | { kind: 'in' | 'out'; sender: string; text: string };
+const ERRORS: Record<string, string> = {
+  full: 'Chat is full right now. Try again in a minute.',
+  room_full: 'That room is full.',
+  too_long: 'That message is too long.',
+  slow_down: 'Slow down a little.',
+  closed: 'Chat is closed right now.',
+  too_many: 'You have too many chat windows open.'
+};
 
-type Line = NewLine & { id: number };
+const LEFT: Record<string, string> = {
+  elsewhere: 'You opened the chat somewhere else.',
+  idle: 'You were away, so you left the room.',
+  closed: 'Chat is closed right now.'
+};
 
-const GUEST_NICK = `User_${Math.floor(Math.random() * 1000)}`;
+type Line = (ChatLine & { kind: 'message' }) | { kind: 'note'; id: string; text: string };
 
-const STATUS_TEXT: Record<XmppStatus, string> = {
-  connecting: '● Connecting...',
-  negotiating: '● Negotiating...',
-  established: '● Signal Established',
-  lost: '● Signal Lost',
-  failed: 'Connection Failed'
+const readAvatar = () => {
+  try {
+    return localStorage.getItem(AVATAR_KEY) ?? '';
+  } catch {
+    return '';
+  }
+};
+
+const keepAvatar = (avatar: string) => {
+  try {
+    localStorage.setItem(AVATAR_KEY, avatar);
+  } catch {
+    return;
+  }
+};
+
+const clock = (at: string) => {
+  const date = new Date(at);
+
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+};
+
+const Avatar = ({ avatar, nick, size = 50 }: { avatar: string; nick: string; size?: number }) => {
+  const url = avatarUrl(avatar);
+
+  if (!url) {
+    return (
+      <span className="chat-avatar empty" style={{ width: size, height: size }} aria-hidden="true">
+        {nick.slice(0, 1).toUpperCase()}
+      </span>
+    );
+  }
+
+  return <img className="chat-avatar" src={url} width={size} height={size} alt="" loading="lazy" />;
 };
 
 const ChatRoomsPage = () => {
-  const { user } = useAuth();
-  const nick = user?.name || GUEST_NICK;
+  const { isAuthenticated } = useAuth();
 
-  const [rooms, setRooms] = useState<Room[] | null>(null);
-  const [roomsFailed, setRoomsFailed] = useState(false);
-  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [connection, setConnection] = useState<ConnectionState>('connecting');
+  const [open, setOpen] = useState(true);
+  const [rooms, setRooms] = useState<ChatRoomInfo[]>([]);
+  const [name, setName] = useState('');
   const [room, setRoom] = useState<string | null>(null);
-  const [status, setStatus] = useState<XmppStatus | null>(null);
+  const [nick, setNick] = useState('');
+  const [people, setPeople] = useState<ChatPerson[]>([]);
   const [lines, setLines] = useState<Line[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
-  const [creating, setCreating] = useState(false);
-  const [newRoom, setNewRoom] = useState('');
+  const [avatar, setAvatar] = useState(readAvatar);
+  const [picking, setPicking] = useState(false);
+  const [own, setOwn] = useState<string[]>([]);
 
-  const chat = useRef<XmppChat | null>(null);
-  const nextLine = useRef(1);
+  const gateway = useRef<ChatGateway | null>(null);
+  const avatarRef = useRef(avatar);
+  const awayFrom = useRef<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const noteId = useRef(0);
 
-  const add = useCallback((line: NewLine) => {
-    const id = nextLine.current++;
-
-    setLines(previous => [...previous, { ...line, id }]);
+  const note = useCallback((text: string) => {
+    noteId.current += 1;
+    setLines(previous => [...previous, { kind: 'note', id: `note-${noteId.current}`, text }]);
   }, []);
 
-  const loadRooms = useCallback(() => {
-    setRooms(null);
-    setRoomsFailed(false);
+  const handle = useCallback((event: ChatEvent) => {
+    switch (event.type) {
+      case 'welcome':
+        setName(event.name);
+        if (event.avatar) {
+          avatarRef.current = event.avatar;
+          setAvatar(event.avatar);
+        }
+        break;
+      case 'rooms':
+        setOpen(event.open);
+        setRooms(event.rooms);
+        break;
+      case 'joined':
+        setRoom(event.room);
+        setNick(event.nick);
+        setPeople(event.people);
+        setNotice(null);
+        setLines(event.history.map(line => ({ ...line, kind: 'message' as const })));
+        break;
+      case 'presence':
+        setPeople(previous => {
+          const others = previous.filter(person => person.nick !== event.nick);
 
-    fetch('/cgi_bin/get_chat_rooms')
-      .then(response => {
-        if (!response.ok) throw new Error('Signal lost');
-
-        return response.json() as Promise<Room[]>;
-      })
-      .then(found => setRooms(Array.isArray(found) ? found.filter(item => typeof item?.name === 'string') : []))
-      .catch(() => setRoomsFailed(true));
-  }, []);
+          return event.here ? [...others, { nick: event.nick, avatar: event.avatar }] : others;
+        });
+        break;
+      case 'message':
+        setLines(previous => previous.some(line => line.id === event.id)
+          ? previous
+          : [...previous, { kind: 'message', id: event.id, nick: event.nick, avatar: event.avatar, text: event.text, at: event.at }]);
+        break;
+      case 'left':
+        setRoom(null);
+        setPeople([]);
+        if (event.reason === 'idle') {
+          awayFrom.current = event.room;
+        }
+        setNotice(LEFT[event.reason] ?? null);
+        break;
+      case 'reconnecting':
+        note('Reconnecting…');
+        break;
+      case 'error':
+        if (event.code !== 'token' && ERRORS[event.code]) {
+          setNotice(ERRORS[event.code]);
+        }
+        break;
+    }
+  }, [note]);
 
   useEffect(() => {
-    const client = new XmppChat(nick, {
-      status: setStatus,
-      message: (sender, text) => add({ kind: 'in', sender, text }),
-      rooms: found => setCounts(previous => ({ ...previous, ...found })),
-      ready: () => add({ kind: 'system', text: 'Connected to Caligo Network.' })
+    const client = new ChatGateway({
+      token: async () => {
+        if (!localStorage.getItem('accessToken')) {
+          return null;
+        }
+
+        try {
+          const profile = await api.get<{ avatar: string }>('/api/chat/profile');
+
+          if (profile.data.avatar) {
+            avatarRef.current = profile.data.avatar;
+            setAvatar(profile.data.avatar);
+          }
+        } catch {
+          return localStorage.getItem('accessToken');
+        }
+
+        return localStorage.getItem('accessToken');
+      },
+      avatar: () => avatarRef.current,
+      event: handle,
+      state: setConnection
     });
 
-    chat.current = client;
+    gateway.current = client;
     client.connect();
 
     return () => {
-      chat.current = null;
+      gateway.current = null;
       client.disconnect();
     };
-  }, [add, nick]);
+  }, [handle, isAuthenticated]);
 
   useEffect(() => {
-    loadRooms();
-  }, [loadRooms]);
+    fetch('/avatars/own/index.json')
+      .then(response => (response.ok ? response.json() : null))
+      .then((found: { pictures?: unknown } | null) => {
+        const pictures = Array.isArray(found?.pictures) ? found.pictures : [];
+
+        setOwn(pictures.filter((item): item is string => typeof item === 'string' && /^[0-9a-f]{8,16}$/.test(item)));
+      })
+      .catch(() => setOwn([]));
+  }, []);
+
+  useEffect(() => {
+    const beat = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        gateway.current?.active();
+      }
+    }, 60000);
+
+    const back = () => {
+      if (document.visibilityState === 'visible' && awayFrom.current) {
+        const again = awayFrom.current;
+
+        awayFrom.current = null;
+        gateway.current?.join(again);
+      }
+    };
+
+    document.addEventListener('visibilitychange', back);
+
+    return () => {
+      clearInterval(beat);
+      document.removeEventListener('visibilitychange', back);
+    };
+  }, []);
 
   useEffect(() => {
     if (box.current) {
@@ -90,78 +218,120 @@ const ChatRoomsPage = () => {
     }
   }, [lines]);
 
-  const join = (name: string) => {
-    setRoom(name);
+  const join = (target: string) => {
+    setNotice(null);
     setLines([]);
-    add({ kind: 'system', text: `Joining frequency ${name}...` });
-    chat.current?.join(name);
+    gateway.current?.join(target);
   };
 
   const leave = () => {
+    gateway.current?.leave();
     setRoom(null);
-    chat.current?.join(null);
-    loadRooms();
-  };
-
-  const create = (event: React.FormEvent) => {
-    event.preventDefault();
-
-    const name = roomName(newRoom);
-
-    if (!name) {
-      return;
-    }
-
-    setCreating(false);
-    setNewRoom('');
-    join(name);
+    setPeople([]);
   };
 
   const send = () => {
     const text = draft.trim();
 
-    if (!text || !chat.current?.send(text)) {
+    if (!text || text.length > MAX_LENGTH || !gateway.current?.say(text)) {
       return;
     }
 
-    add({ kind: 'out', sender: 'Me', text });
     setDraft('');
   };
 
-  const countText = (name: string) => {
-    const count = counts[name];
+  const pick = (choice: string) => {
+    avatarRef.current = choice;
+    setAvatar(choice);
+    keepAvatar(choice);
+    setPicking(false);
+    gateway.current?.setAvatar(choice);
 
-    return count === undefined ? 'Waiting for signal...' : `${count} online`;
+    if (isAuthenticated) {
+      api.put('/api/chat/profile', { avatar: choice }).catch(() => undefined);
+    }
   };
 
-  if (room) {
-    const online = counts[room];
+  const picker = picking && (
+    <Modal title="Pick your character" onClose={() => setPicking(false)}>
+      <div className="avatar-grid">
+        {SET.map(choice => (
+          <button
+            key={choice}
+            type="button"
+            className={`avatar-choice${choice === avatar ? ' chosen' : ''}`}
+            onClick={() => pick(choice)}
+            aria-label={`Character ${choice.slice(4)}`}
+          >
+            <Avatar avatar={choice} nick="" size={56} />
+          </button>
+        ))}
+        {own.map(picture => {
+          const choice = `own/${picture}`;
 
+          return (
+            <button
+              key={choice}
+              type="button"
+              className={`avatar-choice${choice === avatar ? ' chosen' : ''}`}
+              onClick={() => pick(choice)}
+              aria-label="Picture"
+            >
+              <Avatar avatar={choice} nick="" size={56} />
+            </button>
+          );
+        })}
+      </div>
+      <div className="modal-actions">
+        <button type="button" className="btn-secondary" onClick={() => setPicking(false)}>Close</button>
+      </div>
+    </Modal>
+  );
+
+  if (room) {
     return (
       <div className="chat-interface">
         <div className="chat-header-bar">
-          <button type="button" className="chat-leave" onClick={leave} aria-label="Leave the frequency">←</button>
-          <div>
+          <button type="button" className="chat-leave" onClick={leave} aria-label="Leave the room">←</button>
+          <div className="chat-header-text">
             <div className="chat-room-name"># {room}</div>
-            <div className="chat-room-stats">{online === undefined ? 'Connecting...' : `● ${online} Online`}</div>
-            <div className={`chat-connection ${status ?? 'connecting'}`}>
-              {status ? STATUS_TEXT[status] : '● Connected via XMPP'}
-            </div>
+            <div className="chat-room-stats">{people.length} here</div>
           </div>
+          <button type="button" className="chat-me" onClick={() => setPicking(true)} aria-label="Pick your character">
+            <Avatar avatar={avatar} nick={nick || name} size={36} />
+          </button>
+        </div>
+
+        <div className="chat-people" aria-label="Here now">
+          {people.map(person => (
+            <span key={person.nick} className="chat-person" title={person.nick}>
+              <Avatar avatar={person.avatar} nick={person.nick} size={28} />
+              <span>{person.nick}</span>
+            </span>
+          ))}
         </div>
 
         <div className="chat-messages-area" ref={box}>
+          {lines.length === 0 && <div className="chat-system">No messages yet. Say something.</div>}
           {lines.map(line =>
-            line.kind === 'system' ? (
+            line.kind === 'note' ? (
               <div key={line.id} className="chat-system">{line.text}</div>
             ) : (
-              <div key={line.id} className={line.kind === 'out' ? 'message-bubble msg-out' : 'message-bubble msg-in'}>
-                {line.kind === 'in' && <span className="msg-meta">{line.sender}</span>}
-                {line.text}
+              <div key={line.id} className={`chat-line${line.nick === nick ? ' mine' : ''}`}>
+                <Avatar avatar={line.avatar} nick={line.nick} />
+                <div className="chat-line-body">
+                  <div className="chat-line-meta">
+                    <span className="chat-line-nick">{line.nick}</span>
+                    <time dateTime={line.at}>{clock(line.at)}</time>
+                  </div>
+                  <div className="chat-line-text">{line.text}</div>
+                </div>
               </div>
             )
           )}
         </div>
+
+        {notice && <div className="chat-notice" role="status">{notice}</div>}
 
         <RadioVisualizer />
 
@@ -169,9 +339,9 @@ const ChatRoomsPage = () => {
           <input
             type="text"
             className="chat-input-field"
-            placeholder="Broadcast message..."
+            placeholder="Say something..."
             autoComplete="off"
-            maxLength={1000}
+            maxLength={MAX_LENGTH}
             value={draft}
             aria-label="Message"
             onChange={event => setDraft(event.target.value)}
@@ -179,8 +349,11 @@ const ChatRoomsPage = () => {
               if (event.key === 'Enter') send();
             }}
           />
+          <span className="chat-count">{draft.length}/{MAX_LENGTH}</span>
           <button type="button" className="chat-send-btn" onClick={send} aria-label="Send">➤</button>
         </div>
+
+        {picker}
       </div>
     );
   }
@@ -190,47 +363,37 @@ const ChatRoomsPage = () => {
       <h1>Chat Rooms</h1>
 
       <div className="chat-lobby-header">
-        <h2>Public Frequencies</h2>
-        <button type="button" onClick={() => setCreating(true)}>+ Create Frequency</button>
+        <p className="status-line">
+          {connection === 'connecting' && 'Connecting…'}
+          {connection === 'closed' && 'Reconnecting…'}
+          {connection === 'open' && (open ? `You are ${name}.` : 'Chat is closed right now.')}
+        </p>
+        <button type="button" className="chat-me-button" onClick={() => setPicking(true)}>
+          <Avatar avatar={avatar} nick={name} size={28} />
+          <span>Pick your character</span>
+        </button>
       </div>
 
-      {rooms === null && !roomsFailed && <div className="status-line">Loading frequencies...</div>}
-      {roomsFailed && <div className="form-error">Failed to retrieve frequencies.</div>}
-      {rooms?.length === 0 && <p className="status-line">No active frequencies. Create one above.</p>}
+      {notice && <div className="chat-notice" role="status">{notice}</div>}
 
-      {rooms && rooms.length > 0 && (
-        <div className="chat-rooms-grid">
-          {rooms.map(item => (
-            <button key={item.name} type="button" className="chat-room-card" onClick={() => join(item.name)}>
-              <span className="chat-room-title">#{item.name}</span>
-              <span className={`chat-room-users${(counts[item.name] ?? 0) > 0 ? ' online' : ''}`}>{countText(item.name)}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="chat-rooms-grid">
+        {rooms.map(item => (
+          <button
+            key={item.name}
+            type="button"
+            className="chat-room-card"
+            disabled={!open || connection !== 'open' || item.people >= item.limit}
+            onClick={() => join(item.name)}
+          >
+            <span className="chat-room-title">#{item.name}</span>
+            <span className={`chat-room-users${item.people > 0 ? ' online' : ''}`}>
+              {item.people === 0 ? 'Empty' : `${item.people} here`}
+            </span>
+          </button>
+        ))}
+      </div>
 
-      {creating && (
-        <Modal title="New Frequency" onClose={() => setCreating(false)}>
-          <p className="modal-note">Create a public channel.</p>
-          <form onSubmit={create}>
-            <label className="input-group">
-              <span>Frequency Name</span>
-              <input
-                type="text"
-                value={newRoom}
-                maxLength={64}
-                placeholder="e.g., Synthwave Lounge"
-                autoFocus
-                onChange={event => setNewRoom(event.target.value)}
-              />
-            </label>
-            <div className="modal-actions">
-              <button type="button" className="btn-secondary" onClick={() => setCreating(false)}>Cancel</button>
-              <button type="submit" disabled={roomName(newRoom).length === 0}>Create</button>
-            </div>
-          </form>
-        </Modal>
-      )}
+      {picker}
     </div>
   );
 };

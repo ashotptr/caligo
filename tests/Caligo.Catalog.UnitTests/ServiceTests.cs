@@ -295,7 +295,7 @@ public class ServiceTests
     {
         _catalog.Setup(c => c.ContentExistsAsync(404, It.IsAny<CancellationToken>())).ReturnsAsync(false);
 
-        var result = await Activity().AddCommentAsync(404, "Hello", Reader);
+        var result = await Activity().AddCommentAsync(404, "Hello", null, Reader);
 
         Assert.Equal(ResultStatus.NotFound, result.Status);
     }

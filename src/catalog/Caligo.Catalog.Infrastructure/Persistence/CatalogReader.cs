@@ -11,6 +11,7 @@ namespace Caligo.Catalog.Infrastructure.Persistence
     public class CatalogReader : ICatalogReader
     {
         private const string UnknownArtist = "Unknown";
+        private const int MomentTextLength = 200;
 
         private readonly StreamingDbContext _db;
         private readonly ICatalogViewer _viewer;
@@ -190,6 +191,12 @@ namespace Caligo.Catalog.Infrastructure.Persistence
             !(await _viewer.HiddenAsync(cancellationToken)).ContentIds.Contains(contentId)
             && await _db.Contents.AnyAsync(c => c.ContentId == contentId, cancellationToken);
 
+        public async Task<float?> DurationOfAsync(int contentId, CancellationToken cancellationToken = default) =>
+            await _db.Contents.AsNoTracking()
+                .Where(c => c.ContentId == contentId)
+                .Select(c => (float?)c.Duration)
+                .FirstOrDefaultAsync(cancellationToken);
+
         public async Task<IReadOnlyDictionary<int, string>> GetTitlesAsync(
             IReadOnlyCollection<int> contentIds, CancellationToken cancellationToken = default)
         {
@@ -243,7 +250,15 @@ namespace Caligo.Catalog.Infrastructure.Persistence
             var query = from c in _db.Comments.AsNoTracking()
                         join u in _db.Users on c.UserId equals u.UserId
                         where c.ContentId == contentId
-                        select new { c.CommentId, c.ContentId, c.Text, u.FirstName, u.LastName };
+                        select new
+                        {
+                            c.CommentId,
+                            c.ContentId,
+                            c.Text,
+                            u.FirstName,
+                            u.LastName,
+                            At = _db.CommentMoments.Where(m => m.CommentId == c.CommentId).Select(m => (float?)m.AtSeconds).FirstOrDefault()
+                        };
 
             if (beforeCommentId is { } before)
             {
@@ -253,7 +268,36 @@ namespace Caligo.Catalog.Infrastructure.Persistence
             var rows = await query.OrderByDescending(c => c.CommentId).Take(limit).ToListAsync(cancellationToken);
 
             return rows
-                .Select(c => new CommentDto(c.CommentId, c.ContentId, ContentRows.FullName(c.FirstName, c.LastName), c.Text))
+                .Select(c => new CommentDto(c.CommentId, c.ContentId, ContentRows.FullName(c.FirstName, c.LastName), c.Text, c.At))
+                .ToList();
+        }
+
+        public async Task<IReadOnlyList<MomentDto>> GetMomentsAsync(
+            int contentId, int limit, CancellationToken cancellationToken = default)
+        {
+            if ((await _viewer.HiddenAsync(cancellationToken)).ContentIds.Contains(contentId))
+            {
+                return Array.Empty<MomentDto>();
+            }
+
+            var rows = await (
+                from m in _db.CommentMoments.AsNoTracking()
+                join c in _db.Comments on m.CommentId equals c.CommentId
+                join u in _db.Users on c.UserId equals u.UserId
+                where c.ContentId == contentId
+                orderby c.CommentId descending
+                select new { m.CommentId, m.AtSeconds, Text = c.Text.Substring(0, MomentTextLength + 1), u.FirstName, u.LastName })
+                .Take(limit)
+                .ToListAsync(cancellationToken);
+
+            return rows
+                .OrderBy(r => r.AtSeconds)
+                .ThenBy(r => r.CommentId)
+                .Select(r => new MomentDto(
+                    r.CommentId,
+                    r.AtSeconds,
+                    ContentRows.FullName(r.FirstName, r.LastName),
+                    r.Text.Length > MomentTextLength ? r.Text[..MomentTextLength].TrimEnd() + "…" : r.Text))
                 .ToList();
         }
 
@@ -457,7 +501,7 @@ namespace Caligo.Catalog.Infrastructure.Persistence
         }
 
         public async Task<PagedResult<ReleaseSummaryDto>> GetReleasesAsync(
-            string? search, int? artistId, int offset, int limit, CancellationToken cancellationToken = default)
+            string? search, int? artistId, string? genre, int offset, int limit, CancellationToken cancellationToken = default)
         {
             var hidden = await _viewer.HiddenAsync(cancellationToken);
             var hiddenAlbums = hidden.AlbumIds;
@@ -479,6 +523,18 @@ namespace Caligo.Catalog.Infrastructure.Persistence
             {
                 albums = albums.Where(a => _db.AlbumArtists.Any(link => link.AlbumId == a.AlbumId && link.ArtistId == artistId));
                 singles = singles.Where(s => _db.SingleArtists.Any(link => link.SingleId == s.SingleId && link.ArtistId == artistId));
+            }
+
+            if (genre is not null)
+            {
+                var pattern = ContentRows.EscapeLike(genre);
+                var genreIds = _db.Genres.Where(g => EF.Functions.ILike(g.Name, pattern, "\\")).Select(g => g.GenreId);
+                var tagged = _db.Songs
+                    .Where(s => _db.ContentGenres.Any(link => link.ContentId == s.ContentId && genreIds.Contains(link.GenreId)))
+                    .Select(s => s.SongId);
+
+                albums = albums.Where(a => _db.AlbumSongs.Any(link => link.AlbumId == a.AlbumId && tagged.Contains(link.SongId)));
+                singles = singles.Where(s => _db.SingleSongs.Any(link => link.SingleId == s.SingleId && tagged.Contains(link.SongId)));
             }
 
             var rows = await albums
@@ -559,6 +615,11 @@ namespace Caligo.Catalog.Infrastructure.Persistence
 
             var tracks = await TracksAsync(listing.Select(l => l.SongId).ToList(), cancellationToken);
             var positions = listing.ToDictionary(l => l.SongId);
+            var genres = (await GenresOfAsync(tracks.Select(t => t.ContentId).Distinct().ToList(), cancellationToken))
+                .SelectMany(names => names)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
             return new AlbumDetailDto(
                 album.AlbumId,
@@ -576,7 +637,8 @@ namespace Caligo.Catalog.Infrastructure.Persistence
                     .OrderBy(t => t.DiscNumber)
                     .ThenBy(t => t.TrackNumber ?? int.MaxValue)
                     .ThenBy(t => t.SongId)
-                    .ToList());
+                    .ToList(),
+                genres);
         }
 
         public async Task<SongMatchDto?> FindSongAsync(

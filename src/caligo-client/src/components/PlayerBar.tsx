@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { usePlayer, usePlayerClock } from '../contexts/PlayerContext';
 import { titlePath } from '../thesaurarium';
 import ListenLog from './ListenLog';
+import { MomentDots, MomentLine } from './SongMoments';
 
 const STATUS: Record<string, { label: string; tone: string }> = {
   off: { label: 'Off air', tone: '' },
@@ -21,22 +22,25 @@ const clockText = (seconds: number): string => {
 const known = (value: string | undefined): string => (value && value !== 'Unknown' ? value : '');
 
 const TrackSeek = () => {
-  const { seek } = usePlayer();
+  const { seek, current } = usePlayer();
   const { time, duration } = usePlayerClock();
 
   return (
     <div className="player-seek">
       <span>{clockText(time)}</span>
-      <input
-        type="range"
-        min={0}
-        max={duration || 0}
-        step={0.5}
-        value={Math.min(time, duration || 0)}
-        disabled={!duration}
-        aria-label="Position in the track"
-        onChange={event => seek(Number(event.target.value))}
-      />
+      <div className="seek-wrap">
+        <input
+          type="range"
+          min={0}
+          max={duration || 0}
+          step={0.5}
+          value={Math.min(time, duration || 0)}
+          disabled={!duration}
+          aria-label="Position in the track"
+          onChange={event => seek(Number(event.target.value))}
+        />
+        {current?.contentId != null && <MomentDots contentId={current.contentId} duration={duration} />}
+      </div>
       <span>{clockText(duration)}</span>
     </div>
   );
@@ -74,7 +78,9 @@ const PlayerBar = () => {
           <div className="np-title">
             {current.contentId !== null ? <Link to={titlePath(current.contentId)}>{current.title}</Link> : current.title}
           </div>
-          <div className="np-album">{trackFailed ? 'This track could not be played.' : subtitle}</div>
+          {trackFailed || current.contentId === null
+            ? <div className="np-album">{trackFailed ? 'This track could not be played.' : subtitle}</div>
+            : <MomentLine contentId={current.contentId} fallback={subtitle} />}
         </div>
 
         <div className="player-controls">
