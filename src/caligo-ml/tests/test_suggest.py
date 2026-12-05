@@ -73,12 +73,12 @@ def test_albums_close_to_loved_artists_are_suggested_once(state):
     first = suggest.open_suggestions(state.engine)
     shown = suggested(state)
 
-    assert report["kept"] == 5
+    assert report["kept"] == 4
     assert first[0] == {"id": first[0]["id"], "title": "Glass Field", "artist": "Obsidian",
                         "cover": "https://cdn.example.test/1.jpg", "releaseDate": RECENT,
                         "reason": "Fans of Basalt and Cinder"}
-    assert {title for title, _, _ in shown} == {"Glass Field", "Old Glass", "Back Again", "Pumice Stone",
-                                               "Northern Lights"}
+    assert {title for title, _, _ in shown} == {"Glass Field", "Old Glass", "Pumice Stone", "Northern Lights"}
+    assert sum(artist == "Obsidian" for _, artist, _ in shown) == suggest.PER_ARTIST
     assert dict((title, reason) for title, _, reason in shown)["Pumice Stone"] == "Fans of Basalt"
     assert dict((title, reason) for title, _, reason in shown)["Northern Lights"] == "Fans of Aurora Line"
 
@@ -140,7 +140,7 @@ def test_suggestions_are_read_and_decided_inside_only(state, tmp_path, database,
         gone = client.get(f"/suggestions/{chosen}")
         after = client.get("/suggestions").json()
 
-    assert len(listed) == 5
+    assert len(listed) == 4
     assert one.json()["title"] == "Glass Field"
     assert (unknown.status_code, queued.status_code, again.status_code, gone.status_code) == (422, 204, 404, 404)
     assert [item["title"] for item in after] == [item["title"] for item in listed[1:]]

@@ -770,6 +770,11 @@ public class CatalogApiTests : IAsyncLifetime
 
         Assert.True(created.Succeeded, string.Join("; ", created.Errors.Select(e => e.Description)));
 
+        foreach (var role in roles)
+        {
+            Assert.True((await users.AddToRoleAsync(user, role)).Succeeded);
+        }
+
         var token = scope.ServiceProvider.GetRequiredService<ITokenService>().CreateAccessToken(user, roles);
         var client = factory.CreateClient();
 

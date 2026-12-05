@@ -10,7 +10,8 @@ from caligo_ml.service.store import music_suggestions, outside_artists
 
 SOURCES = 15
 RELATED_USED = 40
-ALBUMS_PER_ARTIST = 10
+ALBUMS_PER_ARTIST = 50
+PER_ARTIST = 2
 KEPT = 30
 REAL_WEIGHT = 3.0
 RECENT = timedelta(days=2 * 365)
@@ -117,7 +118,7 @@ def albums_of(web, artist):
         albums.append({"deezer_id": int(entry["id"]), "title": title[:500], "artist": artist["name"][:255],
                        "cover": str(entry.get("cover_medium") or "")[:500] or None,
                        "release_date": str(entry.get("release_date") or "")[:10] or None,
-                       "score": round(score, 6), "reason": artist["reason"]})
+                       "score": round(score, 6), "reason": artist["reason"], "fans": int(entry.get("fans") or 0)})
     return albums
 
 
@@ -155,16 +156,20 @@ def suggest_music(state, get=gather.fetch, clock=time):
             failed += 1
             continue
         found.extend(albums)
-    kept, seen = [], set()
-    for album in sorted(found, key=lambda album: (-album["score"], album["deezer_id"])):
+    chosen, seen, per_artist = [], set(), defaultdict(int)
+    for album in sorted(found, key=lambda album: (-album["fans"], -album["score"], album["deezer_id"])):
         key = pair(album["artist"], album["title"])
         if (key in pairs or key in seen or album["deezer_id"] in skipped_ids
+                or per_artist[album["artist"]] >= PER_ARTIST
                 or asked_for(album["artist"], album["title"]) in queries):
             continue
         seen.add(key)
-        kept.append({**album, "match_key": key[:520], "status": NEW, "suggested_at": now(), "decided_at": None})
-        if len(kept) == KEPT:
-            break
+        per_artist[album["artist"]] += 1
+        chosen.append(album)
+    kept = [{**{name: value for name, value in album.items() if name != "fans"},
+             "match_key": pair(album["artist"], album["title"])[:520], "status": NEW, "suggested_at": now(),
+             "decided_at": None}
+            for album in sorted(chosen, key=lambda album: (-album["score"], album["deezer_id"]))[:KEPT]]
     with state.engine.begin() as connection:
         connection.execute(delete(music_suggestions).where(music_suggestions.c.status == NEW))
         if kept:
