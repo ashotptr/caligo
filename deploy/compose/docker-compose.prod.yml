@@ -129,6 +129,7 @@ services:
       Media__SigningKey: ${MEDIA_SIGNING_KEY:-}
       Media__IncomingPath: "/media/incoming"
       Chat__Host: angelic
+      Screenshots__ApiKey: ${OPENROUTER_API_KEY:-}
     volumes:
       - ../../data/prod/dpkeys:/home/app/.aspnet/DataProtection-Keys
       - ${CALIGO_LIBRARY:-../../src/caligo/public_html}:/caligo/public_html:ro

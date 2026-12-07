@@ -13,6 +13,7 @@
 		<PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
 
 		<PackageReference Include="Microsoft.NET.Test.Sdk" />
+		<PackageReference Include="RapidOcrNet" />
 		<PackageReference Include="xunit" />
 		<PackageReference Include="xunit.runner.visualstudio">
 			<PrivateAssets>all</PrivateAssets>
@@ -22,6 +23,10 @@
 
 	<ItemGroup>
 		<ProjectReference Include="../../src/posts/Caligo.Api/Caligo.Api.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<None Include="Screenshots/Fixtures/*.png" CopyToOutputDirectory="PreserveNewest" />
 	</ItemGroup>
 
 </Project>

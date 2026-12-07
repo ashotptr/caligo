@@ -45,6 +45,19 @@ namespace Caligo.Catalog.Infrastructure.Music
                 .FirstOrDefault(artist => artist.Id.Length > 0 && Same(artist.Name, name));
         }
 
+        public async Task<SpotifyAlbum?> FindSongAlbumAsync(string artist, string title, CancellationToken cancellationToken = default)
+        {
+            var query = $"artist:\"{Plain(artist)}\" track:\"{Plain(title)}\"";
+
+            using var document = await GetAsync($"search?q={Uri.EscapeDataString(query)}&limit=10", cancellationToken);
+
+            return Items(document)
+                .Where(item => item.TryGetProperty("album", out _))
+                .Select(item => Album(item.GetProperty("album"), item.TryGetProperty("artist", out var by) ? Text(by, "name") : null))
+                .OfType<SpotifyAlbum>()
+                .FirstOrDefault(album => Same(album.Artist, artist));
+        }
+
         public async Task<IReadOnlyList<SpotifyAlbum>> ArtistAlbumsAsync(SpotifyArtist artist, CancellationToken cancellationToken = default)
         {
             if (artist.Id.Length == 0 || !artist.Id.All(char.IsAsciiDigit))

@@ -16,6 +16,7 @@ using Caligo.Api.Lab;
 using Caligo.Api.MachineLearning;
 using Caligo.Api.Media;
 using Caligo.Api.Radio;
+using Caligo.Api.Screenshots;
 using Caligo.Api.Services;
 using Caligo.Api.Usage;
 using Caligo.Api.Meaning;
@@ -181,6 +182,7 @@ builder.Services.AddHostedService(provider => provider.GetRequiredService<Angeli
 builder.Services.AddSingleton<ChatHub>();
 builder.Services.AddHostedService(provider => provider.GetRequiredService<ChatHub>());
 builder.Services.AddScoped<ChatProfiles>();
+builder.Services.AddScreenshotReading(builder.Configuration);
 builder.Services.AddScoped<CaligoAccountImport>();
 builder.Services.AddScoped<DemoActivity>();
 builder.Services.Configure<DemoOptions>(builder.Configuration.GetSection(DemoOptions.SectionName));

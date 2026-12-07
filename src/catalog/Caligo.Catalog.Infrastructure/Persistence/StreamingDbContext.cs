@@ -77,6 +77,9 @@ namespace Caligo.Catalog.Infrastructure.Persistence
         public DbSet<MusicArtistWatch> MusicArtistWatches => Set<MusicArtistWatch>();
         public DbSet<Music.MusicWorkerRow> MusicWorker => Set<Music.MusicWorkerRow>();
         public DbSet<Chat.ChatProfileRow> ChatProfiles => Set<Chat.ChatProfileRow>();
+        public DbSet<Screenshots.ScreenshotReadRow> ScreenshotReads => Set<Screenshots.ScreenshotReadRow>();
+        public DbSet<Screenshots.ScreenshotItemRow> ScreenshotItems => Set<Screenshots.ScreenshotItemRow>();
+        public DbSet<Screenshots.ScreenshotUseRow> ScreenshotUses => Set<Screenshots.ScreenshotUseRow>();
 
         public DbSet<PopularContentRow> PopularContent => Set<PopularContentRow>();
         public DbSet<ActiveUserRow> ActiveUsers => Set<ActiveUserRow>();
@@ -275,6 +278,24 @@ namespace Caligo.Catalog.Infrastructure.Persistence
                 profile.ToTable("chatprofile").HasKey(e => e.UserId);
                 profile.Property(e => e.UserId).ValueGeneratedNever();
                 profile.Property(e => e.UpdatedAt).HasColumnType(Timestamp);
+            });
+
+            model.Entity<Screenshots.ScreenshotReadRow>(read =>
+            {
+                read.ToTable("screenshotread").HasKey(e => e.ReadId);
+                read.Property(e => e.Kind).HasConversion<string>();
+                read.Property(e => e.CreatedAt).HasColumnType(Timestamp);
+                read.HasMany(e => e.Items).WithOne().HasForeignKey(e => e.ReadId).OnDelete(DeleteBehavior.Cascade);
+            });
+            model.Entity<Screenshots.ScreenshotItemRow>(item =>
+            {
+                item.ToTable("screenshotitem").HasKey(e => e.ItemId);
+                item.Property(e => e.Kind).HasConversion<string>();
+            });
+            model.Entity<Screenshots.ScreenshotUseRow>(use =>
+            {
+                use.ToTable("screenshotuse").HasKey(e => new { e.UserId, e.Day });
+                use.Property(e => e.UserId).ValueGeneratedNever();
             });
 
             model.Entity<PopularContentRow>().HasNoKey().ToView("popularcontent");

@@ -31,6 +31,8 @@ import ChatRoomsPage from './pages/ChatRoomsPage';
 import OmniscientPage from './pages/OmniscientPage';
 import PeoplePage from './pages/PeoplePage';
 import CurationPage from './pages/CurationPage';
+import ScreenshotsPage from './pages/ScreenshotsPage';
+import { useGetScreenshotStatusQuery } from './api/screenshotsApi';
 import FogGate from './components/FogGate';
 import PlayerBar from './components/PlayerBar';
 import TopBar from './components/TopBar';
@@ -42,6 +44,7 @@ const App = () => {
   const { isAuthenticated, hasRole } = useAuth();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const { data: screenshots } = useGetScreenshotStatusQuery();
 
   const thesaurariumActive = inThesaurarium(location.pathname);
 
@@ -63,6 +66,7 @@ const App = () => {
           <NavLink to="/listen" className="nav-btn">Radio</NavLink>
           <NavLink to="/chat-rooms" className="nav-btn">Chat Rooms</NavLink>
           <NavLink to="/omniscient" className="nav-btn">Omniscient AI</NavLink>
+          {screenshots?.open && <NavLink to="/screenshots" className="nav-btn">Screenshots</NavLink>}
 
           {isAuthenticated && <div className="nav-divider" />}
           {isAuthenticated && <NavLink to={PROFILE} className="nav-btn">Profile</NavLink>}
@@ -101,6 +105,7 @@ const App = () => {
             <Route path="/listen" element={<RadioPage />} />
             <Route path="/chat-rooms" element={<ChatRoomsPage />} />
             <Route path="/omniscient" element={<OmniscientPage />} />
+            <Route path="/screenshots" element={<ScreenshotsPage />} />
             <Route path="/shared/:token" element={<SharedCollectionPage />} />
             <Route path="/search" element={<MeaningSearchPage />} />
 

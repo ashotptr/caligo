@@ -164,6 +164,7 @@ services:
       Media__SigningKey: ${MEDIA_SIGNING_KEY:-dev-media-signing-key-0123456789abcdef}
       Media__IncomingPath: "/media/incoming"
       Chat__Host: angelic
+      Screenshots__ApiKey: ${OPENROUTER_API_KEY:-}
     volumes:
       - ${CALIGO_LIBRARY:-../../src/caligo/public_html}:/caligo/public_html:ro
       - ../../src/caligo/data:/caligo/data:ro

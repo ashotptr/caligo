@@ -25,6 +25,24 @@ public class DeezerCatalogTests
         """;
 
     [Fact]
+    public async Task ASong_GivesItsAlbum_OnlyWhenTheArtistMatches()
+    {
+        const string trackSearch = """
+            {"data":[
+              {"id":1,"title":"Weird Fishes (Cover)","artist":{"id":9,"name":"Some Band"},"album":{"id":5,"title":"Covers"}},
+              {"id":2,"title":"Weird Fishes/Arpeggi","artist":{"id":399,"name":"Radiohead"},"album":{"id":14880561,"title":"In Rainbows"}}]}
+            """;
+        var deezer = new FakeDeezer(path => path == "/search" ? trackSearch : null);
+        var catalog = new DeezerCatalog(new HttpClient(deezer));
+
+        var album = await catalog.FindSongAlbumAsync("radiohead", "Weird Fishes/Arpeggi");
+
+        Assert.Equal(new SpotifyAlbum("14880561", "In Rainbows", "Radiohead", "https://www.deezer.com/album/14880561", null, 0, "album"), album);
+        Assert.Contains("artist:\"radiohead\" track:\"Weird Fishes/Arpeggi\"", Uri.UnescapeDataString(deezer.Requests[0]));
+        Assert.Null(await catalog.FindSongAlbumAsync("Thom Yorke", "Weird Fishes/Arpeggi"));
+    }
+
+    [Fact]
     public async Task AnAlbum_IsMatchedByTitleAndArtist_AndPointsToItsDeezerPage()
     {
         var deezer = new FakeDeezer(path => path.StartsWith("/search/album", StringComparison.Ordinal) ? AlbumSearch : null);

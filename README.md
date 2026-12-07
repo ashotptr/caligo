@@ -69,6 +69,7 @@ The first build takes a while. Then open `http://localhost:8080`.
 * An admin account is created on the first start: `admin@localhost.dev` with the password `AdminDev04!`.
 * Albums put in `src/caligo/public_html/mixtape` or added with Ingest show up in the Thesaurarium within a minute.
 * To keep the music on another drive, set `CALIGO_LIBRARY` in `deploy/compose/.env` to a folder with `music` and `mixtape` inside.
+* Reading Wrapped and playlist screenshots needs `OPENROUTER_API_KEY` in `deploy/compose/.env`. Without it the Screenshots page stays hidden.
 * To add a video, put the file in `media/incoming`, open the title as admin and press **Package**.
 
 Other local addresses:
