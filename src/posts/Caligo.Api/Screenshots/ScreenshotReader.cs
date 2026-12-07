@@ -50,7 +50,7 @@ public sealed class ScreenshotReader(IScreenOcr ocr, ScreenshotAi ai, IMusicLink
 
         read.ScreenText = text;
         read.Pictures = pictures.Count;
-        read.CreatedAt = time.GetUtcNow().UtcDateTime;
+        read.CreatedAt = DateTime.SpecifyKind(time.GetUtcNow().UtcDateTime, DateTimeKind.Unspecified);
         read.Summary = Clip(await ai.SummaryAsync(read, cancellationToken), 2000) ?? "";
 
         await LinkAsync(read, cancellationToken);

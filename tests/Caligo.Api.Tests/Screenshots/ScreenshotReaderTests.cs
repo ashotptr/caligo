@@ -46,6 +46,7 @@ public class ScreenshotReaderTests
         Assert.Equal("Phoebe Bridgers - Punisher", read.Items[0].CurationLine);
         Assert.Equal(4, read.Items[1].ArtistId);
         Assert.Null(read.Items[1].CurationLine);
+        Assert.Equal(DateTimeKind.Unspecified, read.CreatedAt.Kind);
     }
 
     [Fact]

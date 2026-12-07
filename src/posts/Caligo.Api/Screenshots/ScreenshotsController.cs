@@ -152,16 +152,17 @@ public class ScreenshotsController(ScreenshotAccess access, StreamingDbContext d
         try
         {
             var outcome = await reader.ReadAsync(pictures, cancellationToken);
-            keep = outcome.Counts;
 
             if (outcome.Read is null)
             {
+                keep = outcome.Counts;
                 return UnprocessableEntity(outcome.Error);
             }
 
             outcome.Read.UserId = userId.Value;
             db.ScreenshotReads.Add(outcome.Read);
             await db.SaveChangesAsync(cancellationToken);
+            keep = true;
 
             return Created($"/api/screenshots/{outcome.Read.ReadId}", ScreenshotDto.Of(outcome.Read));
         }

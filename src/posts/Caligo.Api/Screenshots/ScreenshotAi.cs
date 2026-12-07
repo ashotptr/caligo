@@ -138,7 +138,7 @@ public sealed class ScreenshotAi(IChatClient chat)
         List<ChatMessage> messages = [new(ChatRole.System, task), new(ChatRole.User, facts)];
 
         var response = await chat.GetResponseAsync(
-            messages, new ChatOptions { Temperature = 0.7f, MaxOutputTokens = 220 }, cancellationToken);
+            messages, new ChatOptions { Temperature = 0.7f, MaxOutputTokens = 4000 }, cancellationToken);
 
         return response.Text.Trim();
     }

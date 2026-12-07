@@ -53,7 +53,7 @@ public class ChatProfiles
         }
 
         var row = await _db.ChatProfiles.FirstOrDefaultAsync(profile => profile.UserId == userId, cancellationToken);
-        var now = _time.GetUtcNow().UtcDateTime;
+        var now = DateTime.SpecifyKind(_time.GetUtcNow().UtcDateTime, DateTimeKind.Unspecified);
 
         if (row is null)
         {
