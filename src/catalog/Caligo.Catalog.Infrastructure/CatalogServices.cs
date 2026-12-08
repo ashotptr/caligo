@@ -23,7 +23,7 @@ namespace Caligo.Catalog.Infrastructure
 {
     public static class CatalogServices
     {
-        private static readonly INpgsqlNameTranslator EnumLabels = new NpgsqlNullNameTranslator();
+        public static readonly INpgsqlNameTranslator EnumLabels = new NpgsqlNullNameTranslator();
 
         public static IServiceCollection AddCatalogInfrastructure(
             this IServiceCollection services, Action<IServiceProvider, CatalogOptions> configure)

@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
-using Npgsql.NameTranslation;
 using Testcontainers.PostgreSql;
 using Caligo.Catalog.Application.Abstractions;
 using Caligo.Catalog.Application.Music;
@@ -45,7 +44,7 @@ public class MusicRemovalStoreTests : IAsyncLifetime
     private StreamingDbContext Context() => new(new DbContextOptionsBuilder<StreamingDbContext>()
         .UseNpgsql(
             CatalogServices.WithSearchPath(_options.ConnectionString),
-            npgsql => npgsql.MapEnum<Gender>("gender", StreamingSchema.Name, new NpgsqlNullNameTranslator()))
+            npgsql => npgsql.MapEnum<Gender>("gender", StreamingSchema.Name, CatalogServices.EnumLabels))
         .Options);
 
     private static LibraryTrack Track(string folder, string file, string title) =>

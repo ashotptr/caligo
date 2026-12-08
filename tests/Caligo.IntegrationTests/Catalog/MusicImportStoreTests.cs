@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Npgsql.NameTranslation;
 using Testcontainers.PostgreSql;
 using Caligo.Catalog.Application.Music;
 using Caligo.Catalog.Domain.Users;
@@ -41,7 +40,7 @@ public class MusicImportStoreTests : IAsyncLifetime
     private StreamingDbContext Context() => new(new DbContextOptionsBuilder<StreamingDbContext>()
         .UseNpgsql(
             CatalogServices.WithSearchPath(_options.ConnectionString),
-            npgsql => npgsql.MapEnum<Gender>("gender", StreamingSchema.Name, new NpgsqlNullNameTranslator()))
+            npgsql => npgsql.MapEnum<Gender>("gender", StreamingSchema.Name, CatalogServices.EnumLabels))
         .Options);
 
     private static LibraryRelease Release(string albumTitle, string songTitle) => new(
