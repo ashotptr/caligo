@@ -49,7 +49,7 @@ public sealed class ChatSocketTests : IAsyncLifetime
         Assert.False(welcome.GetProperty("guest").GetBoolean());
         Assert.Equal("set/03", welcome.GetProperty("avatar").GetString());
 
-        await SendAsync(socket, new { type = "join", room = "lobby" });
+        await SendAsync(socket, new { type = "join", room = "hearth" });
         await NextAsync(socket, "joined");
         await SendAsync(socket, new { type = "say", text = "hello there" });
 
@@ -89,7 +89,7 @@ public sealed class ChatSocketTests : IAsyncLifetime
 
         Assert.True(status.GetProperty("open").GetBoolean());
         Assert.Equal(
-            new[] { "lobby", "null", "enjoyers", "haters" },
+            new[] { "hearth", "nobody", "symposium", "room101" },
             status.GetProperty("rooms").EnumerateArray().Select(room => room.GetProperty("name").GetString()));
     }
 

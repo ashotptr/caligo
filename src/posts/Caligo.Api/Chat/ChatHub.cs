@@ -14,7 +14,7 @@ public sealed class ChatHub : BackgroundService
     public const int GuestsPerAddress = 2;
     public const int NickTries = 5;
 
-    public static readonly IReadOnlyList<string> RoomNames = ["lobby", "null", "enjoyers", "haters"];
+    public static readonly IReadOnlyList<string> RoomNames = ["hearth", "nobody", "symposium", "room101"];
 
     private readonly AngelicPool _pool;
     private readonly ChatOptions _options;

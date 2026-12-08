@@ -54,8 +54,8 @@ public sealed class ChatGatewayTests : IAsyncLifetime
         var ann = Visitor("u1", "Ann");
         var bob = Visitor("u2", "Bob");
 
-        await JoinedAsync(ann, "lobby");
-        await JoinedAsync(bob, "lobby");
+        await JoinedAsync(ann, "hearth");
+        await JoinedAsync(bob, "hearth");
 
         await _hub.SayAsync(ann, "hi <b>&'\" there", CancellationToken.None);
 
@@ -77,10 +77,10 @@ public sealed class ChatGatewayTests : IAsyncLifetime
         var second = Visitor("u2", "Ann");
         var third = Visitor("u3", "Cleo");
 
-        Assert.Equal("Ann", (await JoinedAsync(first, "null")).GetProperty("nick").GetString());
-        Assert.Equal("Ann 2", (await JoinedAsync(second, "null")).GetProperty("nick").GetString());
-        Assert.Equal("Cleo 2", (await JoinedAsync(third, "null")).GetProperty("nick").GetString());
-        Assert.Equal(new[] { "Ann", "Ann 2", "Cleo 2" }, _server.Nicks("null").Order());
+        Assert.Equal("Ann", (await JoinedAsync(first, "nobody")).GetProperty("nick").GetString());
+        Assert.Equal("Ann 2", (await JoinedAsync(second, "nobody")).GetProperty("nick").GetString());
+        Assert.Equal("Cleo 2", (await JoinedAsync(third, "nobody")).GetProperty("nick").GetString());
+        Assert.Equal(new[] { "Ann", "Ann 2", "Cleo 2" }, _server.Nicks("nobody").Order());
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public sealed class ChatGatewayTests : IAsyncLifetime
     {
         var ann = Visitor("u1", "Ann");
 
-        await JoinedAsync(ann, "lobby");
+        await JoinedAsync(ann, "hearth");
 
         await _hub.SayAsync(ann, new string('a', ChatHub.MaxTextLength + 1), CancellationToken.None);
         Assert.Equal("too_long", (await NextAsync(ann, "error")).GetProperty("code").GetString());
@@ -103,12 +103,12 @@ public sealed class ChatGatewayTests : IAsyncLifetime
     {
         foreach (var number in Enumerable.Range(1, 3))
         {
-            await JoinedAsync(Visitor($"u{number}", $"Person {number}"), "haters");
+            await JoinedAsync(Visitor($"u{number}", $"Person {number}"), "room101");
         }
 
         var late = Visitor("u9", "Late");
 
-        await _hub.JoinAsync(late, "haters", CancellationToken.None);
+        await _hub.JoinAsync(late, "room101", CancellationToken.None);
 
         Assert.Equal("full", (await NextAsync(late, "error")).GetProperty("code").GetString());
     }
@@ -118,15 +118,15 @@ public sealed class ChatGatewayTests : IAsyncLifetime
     {
         var ann = Visitor("u1", "Ann");
 
-        await JoinedAsync(ann, "enjoyers");
+        await JoinedAsync(ann, "symposium");
         await _hub.LeaveAsync(ann, "asked", CancellationToken.None);
 
         Assert.Equal("asked", (await NextAsync(ann, "left")).GetProperty("reason").GetString());
-        Assert.Empty(_server.Nicks("enjoyers"));
+        Assert.Empty(_server.Nicks("symposium"));
 
         foreach (var number in Enumerable.Range(1, 3))
         {
-            await JoinedAsync(Visitor($"u{number + 1}", $"Person {number}"), "enjoyers");
+            await JoinedAsync(Visitor($"u{number + 1}", $"Person {number}"), "symposium");
         }
     }
 
@@ -136,8 +136,8 @@ public sealed class ChatGatewayTests : IAsyncLifetime
         var ann = Visitor("u1", "Ann");
         var bob = Visitor("u2", "Bob");
 
-        await JoinedAsync(ann, "lobby");
-        await JoinedAsync(bob, "lobby");
+        await JoinedAsync(ann, "hearth");
+        await JoinedAsync(bob, "hearth");
 
         _server.DropOne();
 
@@ -146,7 +146,7 @@ public sealed class ChatGatewayTests : IAsyncLifetime
         await NextAsync(bob, "joined");
         await Until(() => _server.Bound == 3);
 
-        Assert.Equal(new[] { "Ann", "Bob" }, _server.Nicks("lobby").Order());
+        Assert.Equal(new[] { "Ann", "Bob" }, _server.Nicks("hearth").Order());
         Assert.Equal(0, _server.Kicks);
 
         await _hub.SayAsync(bob, "still here", CancellationToken.None);
@@ -159,12 +159,12 @@ public sealed class ChatGatewayTests : IAsyncLifetime
     {
         var ann = Visitor("u1", "Ann");
 
-        await JoinedAsync(ann, "lobby");
+        await JoinedAsync(ann, "hearth");
         await _hub.SayAsync(ann, "first", CancellationToken.None);
         await NextAsync(ann, "message");
 
         var bob = Visitor("u2", "Bob");
-        var joined = await JoinedAsync(bob, "lobby");
+        var joined = await JoinedAsync(bob, "hearth");
         var history = joined.GetProperty("history").EnumerateArray().Select(line => line.GetProperty("text").GetString()).ToList();
         var people = joined.GetProperty("people").EnumerateArray().Select(person => person.GetProperty("nick").GetString()).ToList();
 
@@ -193,11 +193,11 @@ public sealed class ChatGatewayTests : IAsyncLifetime
         var tab = Visitor("u1", "Ann");
         var otherTab = Visitor("u1", "Ann");
 
-        await JoinedAsync(tab, "lobby");
-        await JoinedAsync(otherTab, "null");
+        await JoinedAsync(tab, "hearth");
+        await JoinedAsync(otherTab, "nobody");
 
         Assert.Equal("elsewhere", (await NextAsync(tab, "left")).GetProperty("reason").GetString());
-        Assert.Empty(_server.Nicks("lobby"));
+        Assert.Empty(_server.Nicks("hearth"));
     }
 
     private ChatVisitor Visitor(string userId, string name)
