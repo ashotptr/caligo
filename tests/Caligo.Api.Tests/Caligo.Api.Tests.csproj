@@ -27,6 +27,7 @@
 
 	<ItemGroup>
 		<None Include="Screenshots/Fixtures/*.png" CopyToOutputDirectory="PreserveNewest" />
+		<None Include="PdfImport/Fixtures/*" CopyToOutputDirectory="PreserveNewest" />
 	</ItemGroup>
 
 </Project>

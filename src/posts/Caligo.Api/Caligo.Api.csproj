@@ -27,6 +27,8 @@
 		<PackageReference Include="Microsoft.Extensions.AI" />
 		<PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
 		<PackageReference Include="RapidOcrNet" />
+		<PackageReference Include="PdfPig" />
+		<PackageReference Include="PDFtoImage" />
 		<PackageReference Include="Swashbuckle.AspNetCore" />
 	</ItemGroup>
 

@@ -6,6 +6,7 @@ import { useCreatePostMutation, useLazyGetPostQuery, useUpdatePostMutation } fro
 import ContentPicker from '../components/ContentPicker';
 import type { PickedContent } from '../components/ContentPicker';
 import Markdown from '../components/Markdown';
+import PdfImport from '../components/PdfImport';
 import { formatDateTime, fromLocalInput, parseServerDate, toLocalInput } from '../dates';
 import type { PostStatus } from '../types';
 
@@ -165,6 +166,7 @@ const PostEditorPage = () => {
   return (
     <div className="editor-page">
       <h1>{isEditing ? 'Edit post' : 'New post'}</h1>
+      {!isEditing && <PdfImport />}
 
       {conflict && (
         <div className="notice warning">

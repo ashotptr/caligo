@@ -4,7 +4,7 @@ This project is a web platform that brings together a **blog**, a **media catalo
 Everything runs in Docker containers and starts with one command.
 
 ### What you can do
-* **Posts:** Read, write and schedule posts, clap for them, and get new posts by email.
+* **Posts:** Read, write and schedule posts, start one from a PDF, clap for them, and get new posts by email.
 * **Thesaurarium:** One catalog for films, series, episodes, actors, artists, albums and songs, with album covers, search, ratings, reviews, comments, lyrics, private notes and personal collections.
 * **Radio:** One live stream for every listener, with several ways to listen. Songs from the Thesaurarium can be queued to the live radio.
 * **Chat Rooms:** Public chat rooms, with a picked character next to each message.
@@ -69,7 +69,7 @@ The first build takes a while. Then open `http://localhost:8080`.
 * An admin account is created on the first start: `admin@localhost.dev` with the password `AdminDev04!`.
 * Albums put in `src/caligo/public_html/mixtape` or added with Ingest show up in the Thesaurarium within a minute.
 * To keep the music on another drive, set `CALIGO_LIBRARY` in `deploy/compose/.env` to a folder with `music` and `mixtape` inside.
-* Reading Wrapped and playlist screenshots needs `OPENROUTER_API_KEY` in `deploy/compose/.env`. Without it the Screenshots page stays hidden.
+* Reading Wrapped and playlist screenshots and starting a post from a PDF need `OPENROUTER_API_KEY` in `deploy/compose/.env`. Without it both stay hidden.
 * To add a video, put the file in `media/incoming`, open the title as admin and press **Package**.
 
 Other local addresses:

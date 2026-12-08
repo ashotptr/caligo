@@ -43,9 +43,14 @@ public record PendingMusicDto(
 
 public record PublishedDto(string Folder, int Requests);
 
+public record MusicRequestCount(string Status, int Count);
+
+public record MusicRequestListDto(IReadOnlyList<MusicRequestDto> Requests, IReadOnlyList<MusicRequestCount> Counts, int Total);
+
 public class MusicRequestService
 {
     public const int ListLimit = 200;
+    public const int MaxListLimit = 2000;
 
     private readonly IMusicRequestStore _requests;
     private readonly IMusicRemovalStore _removalStore;
@@ -187,16 +192,20 @@ public class MusicRequestService
             : Result<MusicRequestDto>.NotFound();
     }
 
-    public async Task<Result<IReadOnlyList<MusicRequestDto>>> ListAsync(Caller caller, CancellationToken cancellationToken = default)
+    public async Task<Result<MusicRequestListDto>> ListAsync(
+        Caller caller, int limit = ListLimit, CancellationToken cancellationToken = default)
     {
         if (!MusicRights.CanAdd(caller))
         {
-            return Result<IReadOnlyList<MusicRequestDto>>.Forbidden();
+            return Result<MusicRequestListDto>.Forbidden();
         }
 
-        var requests = await _requests.ListAsync(caller.IsAdministrator ? null : caller.UserId, ListLimit, cancellationToken);
+        var owner = caller.IsAdministrator ? null : caller.UserId;
+        var requests = await _requests.ListAsync(owner, Math.Clamp(limit, 1, MaxListLimit), cancellationToken);
+        var counts = await _requests.CountAsync(owner, cancellationToken);
 
-        return Result<IReadOnlyList<MusicRequestDto>>.Ok(requests.Select(ToDto).ToList());
+        return Result<MusicRequestListDto>.Ok(
+            new MusicRequestListDto(requests.Select(ToDto).ToList(), counts, counts.Sum(count => count.Count)));
     }
 
     public async Task<Result> CancelAsync(int requestId, Caller caller, CancellationToken cancellationToken = default)

@@ -54,18 +54,27 @@ namespace Caligo.Catalog.Infrastructure.Music
 
         public async Task<IReadOnlyList<MusicRequest>> ListAsync(string? requestedBy, int limit, CancellationToken cancellationToken = default)
         {
-            var requests = _db.MusicRequests.AsNoTracking();
-
-            if (requestedBy is not null)
-            {
-                requests = requests.Where(r => r.RequestedBy == requestedBy);
-            }
-
-            return await requests
-                .OrderByDescending(r => r.CreatedAt)
+            return await Of(requestedBy)
+                .OrderBy(r => r.Status == MusicRequest.Fetching ? 0 : 1)
+                .ThenByDescending(r => r.CreatedAt)
                 .ThenByDescending(r => r.RequestId)
                 .Take(limit)
                 .ToListAsync(cancellationToken);
+        }
+
+        public async Task<IReadOnlyList<MusicRequestCount>> CountAsync(string? requestedBy, CancellationToken cancellationToken = default)
+        {
+            return await Of(requestedBy)
+                .GroupBy(r => r.Status)
+                .Select(group => new MusicRequestCount(group.Key, group.Count()))
+                .ToListAsync(cancellationToken);
+        }
+
+        private IQueryable<MusicRequest> Of(string? requestedBy)
+        {
+            var requests = _db.MusicRequests.AsNoTracking();
+
+            return requestedBy is null ? requests : requests.Where(r => r.RequestedBy == requestedBy);
         }
 
         public async Task<MusicRequest?> ClaimAsync(

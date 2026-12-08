@@ -165,7 +165,7 @@ public static class ScreenshotSetup
         return services;
     }
 
-    private static IChatClient ChatClient(ScreenshotOptions options) =>
+    internal static IChatClient ChatClient(ScreenshotOptions options) =>
         new OpenAIClient(
                 new ApiKeyCredential(options.Configured ? options.ApiKey! : "unset"),
                 new OpenAIClientOptions { Endpoint = new Uri(options.Endpoint), NetworkTimeout = TimeSpan.FromSeconds(60) })

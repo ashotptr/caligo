@@ -182,6 +182,17 @@ export interface ScanResult {
   found: string[];
 }
 
+export interface MusicRequestCount {
+  status: string;
+  count: number;
+}
+
+export interface MusicRequestList {
+  requests: MusicRequest[];
+  counts: MusicRequestCount[];
+  total: number;
+}
+
 export const isWaiting = (request: MusicRequest | undefined) =>
   request?.status === 'queued' || request?.status === 'fetching';
 
@@ -262,8 +273,8 @@ export const musicApi = caligoApi.injectEndpoints({
       invalidatesTags: ['Schedule']
     }),
 
-    getMusicRequests: build.query<MusicRequest[], void>({
-      query: () => '/api/music/requests',
+    getMusicRequests: build.query<MusicRequestList, number>({
+      query: limit => ({ url: '/api/music/requests', params: { limit } }),
       providesTags: ['MusicRequests']
     }),
 

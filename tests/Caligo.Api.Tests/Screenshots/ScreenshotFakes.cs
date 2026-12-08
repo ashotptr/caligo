@@ -30,6 +30,8 @@ internal sealed class FakeChatClient(params string[] replies) : IChatClient
 internal sealed class FakeOcr(params string[] rows) : IScreenOcr
 {
     public IReadOnlyList<string> Read(byte[] picture, CancellationToken cancellationToken) => rows;
+
+    public IReadOnlyList<string> Read(SkiaSharp.SKBitmap picture, CancellationToken cancellationToken) => rows;
 }
 
 internal sealed class FakeLinks(Dictionary<string, int>? ids = null, Dictionary<string, string>? lines = null) : IMusicLinks

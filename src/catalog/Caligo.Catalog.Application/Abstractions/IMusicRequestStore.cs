@@ -23,6 +23,8 @@ public interface IMusicRequestStore
 
     Task<IReadOnlyList<MusicRequest>> ListAsync(string? requestedBy, int limit, CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<MusicRequestCount>> CountAsync(string? requestedBy, CancellationToken cancellationToken = default);
+
     Task<MusicRequest?> ClaimAsync(DateTime now, DateTime claimedUntil, short maxPriority, CancellationToken cancellationToken = default);
 
     Task<bool> ExtendAsync(int requestId, DateTime claimedUntil, CancellationToken cancellationToken = default);

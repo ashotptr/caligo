@@ -16,7 +16,7 @@ import {
   useRestoreRemovalMutation,
   useRetryRemovalMutation
 } from '../api/musicApi';
-import type { PendingMusic, Removal } from '../api/musicApi';
+import type { MusicRequestCount, PendingMusic, Removal } from '../api/musicApi';
 import { formatDay } from '../catalog';
 import AddListTab from '../components/curation/AddListTab';
 import ArtistsTab from '../components/curation/ArtistsTab';
@@ -69,20 +69,44 @@ const ArchivedCover = ({ removal }: { removal: Removal }) => {
   return url ? <img className="removal-cover" src={url} alt="" /> : <div className="removal-cover" />;
 };
 
+const REQUEST_PAGE = 200;
+
+const COUNT_WORDS: Record<string, string> = {
+  fetching: 'downloading',
+  queued: 'waiting in line',
+  awaiting_approval: 'waiting to be published',
+  failed: "couldn't be added",
+  unresolved: 'not found',
+  duplicate: 'already in the Thesaurarium',
+  published: 'published',
+  rejected: 'not accepted',
+  removed: 'removed earlier',
+  cancelled: 'cancelled'
+};
+
+const countLine = (counts: MusicRequestCount[]) =>
+  Object.keys(COUNT_WORDS)
+    .map(status => ({ status, count: counts.find(entry => entry.status === status)?.count ?? 0 }))
+    .filter(entry => entry.count > 0)
+    .map(entry => `${entry.count} ${COUNT_WORDS[entry.status]}`)
+    .join(' · ');
+
 const RequestsList = () => {
   const toast = useToast();
   const { hasRole } = useAuth();
-  const { currentData: requests, error } = useGetMusicRequestsQuery();
+  const [limit, setLimit] = useState(REQUEST_PAGE);
+  const { data: list, currentData, error } = useGetMusicRequestsQuery(limit);
+  const requests = list?.requests;
   const waiting = requests?.some(request => isWaiting(request)) ?? false;
   const [cancel] = useCancelMusicRequestMutation();
 
-  useGetMusicRequestsQuery(undefined, { skip: !waiting, pollingInterval: 5000 });
+  useGetMusicRequestsQuery(limit, { skip: !waiting, pollingInterval: 5000 });
 
   if (error) {
     return <p className="form-error">{apiError(error, 'Could not load the requests.')}</p>;
   }
 
-  if (!requests) {
+  if (!list || !requests) {
     return <p className="status-line">Loading...</p>;
   }
 
@@ -91,41 +115,52 @@ const RequestsList = () => {
   }
 
   return (
-    <div className="data-table-wrap">
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th>Asked for</th>
-            {hasRole('Admin') && <th>By</th>}
-            <th>When</th>
-            <th>Status</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {requests.map(request => (
-            <tr key={request.requestId}>
-              <td>{request.title ?? request.query}</td>
-              {hasRole('Admin') && <td>{request.ownerName}</td>}
-              <td>{formatDay(request.createdAt)}</td>
-              <td>
-                {request.statusText}
-                {request.message && request.status !== 'awaiting_approval' && request.status !== 'duplicate' && (
-                  <span className="hint"> {request.message}</span>
-                )}
-              </td>
-              <td>
-                {request.status === 'queued' && (
-                  <button type="button" className="link-button" onClick={() => cancel(request.requestId).unwrap().catch(failure => toast(apiError(failure, 'Could not cancel it.')))}>
-                    Cancel
-                  </button>
-                )}
-              </td>
+    <>
+      <p className="status-line">{list.total} asked for: {countLine(list.counts)}</p>
+      <div className="data-table-wrap">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>Asked for</th>
+              {hasRole('Admin') && <th>By</th>}
+              <th>When</th>
+              <th>Status</th>
+              <th />
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {requests.map(request => (
+              <tr key={request.requestId}>
+                <td>{request.title ?? request.query}</td>
+                {hasRole('Admin') && <td>{request.ownerName}</td>}
+                <td>{formatDay(request.createdAt)}</td>
+                <td>
+                  {request.statusText}
+                  {request.message && request.status !== 'awaiting_approval' && request.status !== 'duplicate' && (
+                    <span className="hint"> {request.message}</span>
+                  )}
+                </td>
+                <td>
+                  {request.status === 'queued' && (
+                    <button type="button" className="link-button" onClick={() => cancel(request.requestId).unwrap().catch(failure => toast(apiError(failure, 'Could not cancel it.')))}>
+                      Cancel
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {list.total > requests.length && (
+        <div className="album-actions">
+          <span className="status-line">Showing {requests.length} of {list.total}.</span>
+          <button type="button" className="btn-secondary" disabled={!currentData} onClick={() => setLimit(limit + REQUEST_PAGE)}>
+            {currentData ? 'Show more' : 'Loading...'}
+          </button>
+        </div>
+      )}
+    </>
   );
 };
 

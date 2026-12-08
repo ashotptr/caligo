@@ -1,0 +1,9 @@
+{
+  "title": "Running a Small Night Radio",
+  "headings": [
+    "Why a Night Radio",
+    "Choosing the Music",
+    "Keeping It Running"
+  ],
+  "text": "Running a Small Night Radio\nThis note describes how a small online radio station can run through the night with very little care. It covers why such a station is worth having, how the music is chosen, and what keeps it running when nobody is watching.\nWhy a Night Radio\nMost listeners arrive after ten in the evening, when the day is over and the house is quiet. A station that plays calm albums from start to end gives them something steady to fall asleep to.\nThe station described here served about 40 listeners on a normal night and 85 on its busiest night. Each listener used around 128 kilobits per second, so one small server was enough.\nChoosing the Music\nEvery album is chosen by a person and approved before it can play. Albums that are too loud are evened out first, so the volume never jumps between songs.\nRequests from listeners are collected during the day and checked in the evening. An album that fails to download is tried again three times before it is marked as failed.\nKeeping It Running\nA health check runs every thirty seconds. When the stream stops, the player is restarted and the last song starts again from the beginning.\nThe most common problem was a full disk, which stopped new albums from arriving. A simple rule now checks that two gigabytes are free before any download begins.\nWith these few habits the station played for 61 nights in a row without anyone having to touch it."
+}

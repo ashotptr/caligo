@@ -1,0 +1,69 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 1251 >>
+stream
+BT /F2 18 Tf 72 770 Td (Running a Small Night Radio) Tj ET
+BT /F1 11 Tf 72 736 Td (This note describes how a small online radio station can run through the night) Tj ET
+BT /F1 11 Tf 72 721 Td (with very little care. It covers why such a station is worth having, how the music) Tj ET
+BT /F1 11 Tf 72 706 Td (is chosen, and what keeps it running when nobody is watching.) Tj ET
+BT /F2 13 Tf 72 674 Td (Why a Night Radio) Tj ET
+BT /F1 11 Tf 72 652 Td (Most listeners arrive after ten in the evening, when the day is over and the house) Tj ET
+BT /F1 11 Tf 72 637 Td (is quiet. A station that plays calm albums from start to end gives them something) Tj ET
+BT /F1 11 Tf 72 622 Td (steady to fall asleep to.) Tj ET
+BT /F1 11 Tf 72 598 Td (The station described here served about 40 listeners on a normal night and 85 on) Tj ET
+BT /F1 11 Tf 72 583 Td (its busiest night. Each listener used around 128 kilobits per second, so one small) Tj ET
+BT /F1 11 Tf 72 568 Td (server was enough.) Tj ET
+BT /F2 13 Tf 72 536 Td (Choosing the Music) Tj ET
+BT /F1 11 Tf 72 514 Td (Every album is chosen by a person and approved before it can play. Albums that are) Tj ET
+BT /F1 11 Tf 72 499 Td (too loud are evened out first, so the volume never jumps between songs.) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >>
+endobj
+8 0 obj
+<< /Length 900 >>
+stream
+BT /F1 11 Tf 72 770 Td (Requests from listeners are collected during the day and checked in the evening.) Tj ET
+BT /F1 11 Tf 72 755 Td (An album that fails to download is tried again three times before it is marked as) Tj ET
+BT /F1 11 Tf 72 740 Td (failed.) Tj ET
+BT /F2 13 Tf 72 708 Td (Keeping It Running) Tj ET
+BT /F1 11 Tf 72 686 Td (A health check runs every thirty seconds. When the stream stops, the player is) Tj ET
+BT /F1 11 Tf 72 671 Td (restarted and the last song starts again from the beginning.) Tj ET
+BT /F1 11 Tf 72 647 Td (The most common problem was a full disk, which stopped new albums from arriving. A) Tj ET
+BT /F1 11 Tf 72 632 Td (simple rule now checks that two gigabytes are free before any download begins.) Tj ET
+BT /F1 11 Tf 72 608 Td (With these few habits the station played for 61 nights in a row without anyone) Tj ET
+BT /F1 11 Tf 72 593 Td (having to touch it.) Tj ET
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000218 00000 n 
+0000000320 00000 n 
+0000000456 00000 n 
+0000001759 00000 n 
+0000001895 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
+startxref
+2846
+%%EOF

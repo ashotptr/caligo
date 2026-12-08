@@ -154,8 +154,9 @@ public class MusicController : ApiControllerBase
 
     [HttpGet("requests")]
     [Authorize(Policy = MusicPolicies.AddMusic)]
-    public async Task<IActionResult> Requests(CancellationToken cancellationToken) =>
-        Respond(await _requests.ListAsync(CurrentCaller(), cancellationToken));
+    public async Task<IActionResult> Requests(
+        [FromQuery] int limit = MusicRequestService.ListLimit, CancellationToken cancellationToken = default) =>
+        Respond(await _requests.ListAsync(CurrentCaller(), limit, cancellationToken));
 
     [HttpGet("requests/{id:int}")]
     [Authorize(Policy = MusicPolicies.AddMusic)]

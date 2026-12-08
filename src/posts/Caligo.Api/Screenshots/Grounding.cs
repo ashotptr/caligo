@@ -116,5 +116,5 @@ public sealed partial class Grounding
     }
 
     [GeneratedRegex(@"\d{1,3}(?:[,. ]\d{3})+|\d+")]
-    private static partial Regex NumberPattern();
+    internal static partial Regex NumberPattern();
 }

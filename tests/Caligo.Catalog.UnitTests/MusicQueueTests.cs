@@ -242,6 +242,25 @@ public class MusicQueueTests
         _removalStore.Verify(s => s.SetStatusAsync(3, MusicRemoval.Restoring, MusicRemoval.Removed, It.IsAny<CancellationToken>()));
     }
 
+    [Fact]
+    public async Task TheRequestList_CountsEveryRequest_AndShowsAPageOfThem()
+    {
+        _requests.Setup(s => s.ListAsync("identity-writer", It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                 .ReturnsAsync(new[] { Waiting(attempts: 0) });
+        _requests.Setup(s => s.CountAsync("identity-writer", It.IsAny<CancellationToken>()))
+                 .ReturnsAsync(new[] { new MusicRequestCount(MusicRequest.Queued, 276), new MusicRequestCount(MusicRequest.Fetching, 2) });
+
+        var list = (await Service().ListAsync(Writer, 400)).Value!;
+        await Service().ListAsync(Writer, 1_000_000);
+
+        Assert.Equal(278, list.Total);
+        Assert.Single(list.Requests);
+        Assert.Equal(2, list.Counts.Count);
+        _requests.Verify(s => s.ListAsync("identity-writer", 400, It.IsAny<CancellationToken>()));
+        _requests.Verify(s => s.ListAsync("identity-writer", MusicRequestService.MaxListLimit, It.IsAny<CancellationToken>()));
+        Assert.Equal(ResultStatus.Forbidden, (await Service().ListAsync(Reader)).Status);
+    }
+
     private sealed class Lease : IAsyncDisposable
     {
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;

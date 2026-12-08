@@ -10,6 +10,8 @@ public sealed record TextPiece(string Text, float Left, float Top, float Bottom,
 public interface IScreenOcr
 {
     IReadOnlyList<string> Read(byte[] picture, CancellationToken cancellationToken);
+
+    IReadOnlyList<string> Read(SKBitmap picture, CancellationToken cancellationToken);
 }
 
 public sealed class ScreenOcr : IScreenOcr, IDisposable
@@ -52,8 +54,14 @@ public sealed class ScreenOcr : IScreenOcr, IDisposable
 
     public IReadOnlyList<string> Read(byte[] bytes, CancellationToken cancellationToken)
     {
-        var clock = Stopwatch.StartNew();
         using var picture = SKBitmap.Decode(bytes) ?? throw new InvalidDataException("The picture could not be decoded.");
+
+        return Read(picture, cancellationToken);
+    }
+
+    public IReadOnlyList<string> Read(SKBitmap picture, CancellationToken cancellationToken)
+    {
+        var clock = Stopwatch.StartNew();
         OcrResult result;
 
         lock (_gate)

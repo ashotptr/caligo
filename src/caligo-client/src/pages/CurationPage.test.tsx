@@ -22,7 +22,7 @@ const suggestion = (id: number, title: string): MusicSuggestion => ({
 const open = (spotify: boolean, deezer = false, suggested: () => MusicSuggestion[] = () => []) => {
   server.use(
     http.get('/api/music/sources', () => HttpResponse.json({ spotify, jamendo: true, deezer })),
-    http.get('/api/music/requests', () => HttpResponse.json([])),
+    http.get('/api/music/requests', () => HttpResponse.json({ requests: [], counts: [], total: 0 })),
     http.get('/api/music/suggestions', () => HttpResponse.json(suggested()))
   );
 
@@ -96,5 +96,63 @@ describe('CurationPage', () => {
 
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Suggested' })).not.toBeInTheDocument());
     expect(asked).toEqual(['queue 1', 'dismiss 2']);
+  });
+
+  it('counts every request, puts downloads first and shows more on demand', async () => {
+    const asked: string[] = [];
+    const request = (requestId: number, status: string, statusText: string) => ({
+      requestId,
+      source: 'list',
+      query: `https://open.spotify.com/album/album${requestId}`,
+      title: null,
+      artist: null,
+      ownerName: 'admin',
+      status,
+      statusText,
+      progress: null,
+      tracksExpected: null,
+      tracksFetched: null,
+      message: null,
+      folder: null,
+      attempts: 0,
+      nextAttemptAt: '2026-12-08T10:00:00',
+      createdAt: '2026-12-08T10:00:00',
+      updatedAt: '2026-12-08T10:00:00'
+    });
+    const all = [
+      request(1, 'fetching', 'Downloading 10 of 11'),
+      request(2, 'queued', 'Waiting in line'),
+      request(3, 'failed', "It couldn't be added.")
+    ];
+
+    server.use(
+      http.get('/api/music/sources', () => HttpResponse.json({ spotify: true, jamendo: true, deezer: false })),
+      http.get('/api/music/suggestions', () => HttpResponse.json([])),
+      http.get('/api/music/requests', ({ request: sent }) => {
+        const limit = new URL(sent.url).searchParams.get('limit') ?? '';
+        asked.push(limit);
+        return HttpResponse.json({
+          requests: all.slice(0, limit === '200' ? 2 : 3),
+          counts: [
+            { status: 'failed', count: 1 },
+            { status: 'queued', count: 1 },
+            { status: 'fetching', count: 1 }
+          ],
+          total: 3
+        });
+      })
+    );
+
+    renderWithStore(<CurationPage />, admin);
+
+    expect(await screen.findByText("3 asked for: 1 downloading · 1 waiting in line · 1 couldn't be added")).toBeInTheDocument();
+    expect(screen.getByText('Showing 2 of 3.')).toBeInTheDocument();
+    expect(screen.queryByText('https://open.spotify.com/album/album3')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show more' }));
+
+    expect(await screen.findByText('https://open.spotify.com/album/album3')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
+    expect(asked).toContain('400');
   });
 });

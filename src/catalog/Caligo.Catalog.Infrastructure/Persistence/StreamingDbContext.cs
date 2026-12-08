@@ -80,6 +80,7 @@ namespace Caligo.Catalog.Infrastructure.Persistence
         public DbSet<Screenshots.ScreenshotReadRow> ScreenshotReads => Set<Screenshots.ScreenshotReadRow>();
         public DbSet<Screenshots.ScreenshotItemRow> ScreenshotItems => Set<Screenshots.ScreenshotItemRow>();
         public DbSet<Screenshots.ScreenshotUseRow> ScreenshotUses => Set<Screenshots.ScreenshotUseRow>();
+        public DbSet<global::Caligo.Catalog.Infrastructure.PdfImports.PdfImportRow> PdfImports => Set<global::Caligo.Catalog.Infrastructure.PdfImports.PdfImportRow>();
 
         public DbSet<PopularContentRow> PopularContent => Set<PopularContentRow>();
         public DbSet<ActiveUserRow> ActiveUsers => Set<ActiveUserRow>();
@@ -296,6 +297,13 @@ namespace Caligo.Catalog.Infrastructure.Persistence
             {
                 use.ToTable("screenshotuse").HasKey(e => new { e.UserId, e.Day });
                 use.Property(e => e.UserId).ValueGeneratedNever();
+            });
+
+            model.Entity<global::Caligo.Catalog.Infrastructure.PdfImports.PdfImportRow>(row =>
+            {
+                row.ToTable("pdfimport").HasKey(e => e.ImportId);
+                row.Property(e => e.CreatedAt).HasColumnType(Timestamp);
+                row.Property(e => e.FinishedAt).HasColumnType(Timestamp);
             });
 
             model.Entity<PopularContentRow>().HasNoKey().ToView("popularcontent");
