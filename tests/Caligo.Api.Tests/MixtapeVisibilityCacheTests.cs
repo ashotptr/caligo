@@ -35,11 +35,21 @@ public class MixtapeVisibilityCacheTests
 
     private static IReadOnlySet<string> Folders(params string[] names) => names.ToHashSet();
 
+    private async Task AskedAsync(int times)
+    {
+        for (var wait = 0; wait < 600 && Volatile.Read(ref _asked) < times; wait++)
+        {
+            await Task.Delay(100);
+        }
+
+        Assert.Equal(times, Volatile.Read(ref _asked));
+    }
+
     private async Task<MixtapeVisibilityCache> FilledAsync(params string[] names)
     {
         var cache = new MixtapeVisibilityCache(_time);
         Answer().SetResult(Folders(names));
-        await cache.VisibleAsync(null, _engine.Object);
+        await cache.RefreshAsync(null, _engine.Object);
 
         return cache;
     }
@@ -83,7 +93,7 @@ public class MixtapeVisibilityCacheTests
         var answer = Answer();
         var refresh = cache.RefreshAsync(null, _engine.Object);
 
-        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref _asked) == 2, TimeSpan.FromSeconds(5)));
+        await AskedAsync(2);
         cache.Forget();
         answer.SetResult(Folders("one"));
         await refresh;
@@ -91,7 +101,7 @@ public class MixtapeVisibilityCacheTests
         Answer().SetResult(Folders("one", "new"));
         await cache.VisibleAsync(null, _engine.Object);
 
-        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref _asked) == 3, TimeSpan.FromSeconds(5)));
+        await AskedAsync(3);
     }
 
     [Fact]
@@ -115,7 +125,7 @@ public class MixtapeVisibilityCacheTests
         var answer = Answer();
         var refresh = cache.RefreshAsync(null, _engine.Object);
 
-        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref _asked) == 2, TimeSpan.FromSeconds(5)));
+        await AskedAsync(2);
         cache.Publish("new");
         answer.SetResult(Folders("one"));
         await refresh;
