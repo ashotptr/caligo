@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using System.Threading.Channels;
 using Microsoft.Extensions.Options;
@@ -36,6 +37,19 @@ public sealed class MusicSyncService : BackgroundService, IMusicSync
 
     public void Request() => _requests.Writer.TryWrite(true);
 
+    public async Task PublishedAsync(string folder)
+    {
+        try
+        {
+            await LinkAsync(CancellationToken.None);
+        }
+        finally
+        {
+            _visibility.Publish(folder);
+            Request();
+        }
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var catalog = _options.Value;
@@ -51,11 +65,20 @@ public sealed class MusicSyncService : BackgroundService, IMusicSync
         {
             try
             {
+                if (!_visibility.Known)
+                {
+                    await RefreshVisibleAsync();
+                }
+
                 var fingerprint = Fingerprint(catalog.CaligoPublicRoot);
 
                 if (requested || fingerprint != _fingerprint)
                 {
+                    var watch = Stopwatch.StartNew();
+
                     await ImportAsync(stoppingToken);
+
+                    _logger.LogInformation("Caligo's music was checked in {Seconds} s", (int)watch.Elapsed.TotalSeconds);
                     _fingerprint = fingerprint;
                     _visibility.Forget();
                     await RefreshVisibleAsync();
@@ -100,7 +123,7 @@ public sealed class MusicSyncService : BackgroundService, IMusicSync
 
         var result = await music.ImportAsync(stoppingToken);
 
-        await scope.ServiceProvider.GetRequiredService<IMusicRequestStore>().LinkPublishedAsync(_options.Value.MixtapeUrlPrefix, stoppingToken);
+        await LinkAsync(stoppingToken);
 
         if (result.SongsAdded + result.AlbumsAdded + result.SinglesAdded + result.ArtistsAdded > 0)
         {
@@ -108,6 +131,14 @@ public sealed class MusicSyncService : BackgroundService, IMusicSync
                 "Thesaurarium now has {Albums} new albums, {Singles} new singles and {Songs} new songs from Caligo",
                 result.AlbumsAdded, result.SinglesAdded, result.SongsAdded);
         }
+    }
+
+    private async Task LinkAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = _scopes.CreateAsyncScope();
+
+        await scope.ServiceProvider.GetRequiredService<IMusicRequestStore>()
+            .LinkPublishedAsync(_options.Value.MixtapeUrlPrefix, cancellationToken);
     }
 
     private async Task RefreshVisibleAsync()

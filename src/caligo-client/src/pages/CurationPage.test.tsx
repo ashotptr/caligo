@@ -34,7 +34,7 @@ describe('CurationPage', () => {
     server.use(http.get('/api/music/pending', () => HttpResponse.json([
       { folder: 'cast-a-star-is-born', title: 'A Star Is Born', artist: 'Cast', owners: ['ann'], tracks: 34, albumId: 8,
         singleId: null, coverUri: null, requestId: 5, requestedAt: '2026-12-10T10:00:00', genericArtist: true },
-      { folder: 'band-record', title: 'Record', artist: 'Band', owners: ['ann'], tracks: 2, albumId: 9,
+      { folder: 'band-record', title: 'Record', artist: 'Band', owners: [], tracks: 2, albumId: 9,
         singleId: null, coverUri: null, requestId: 6, requestedAt: '2026-12-10T09:00:00', genericArtist: false }
     ])));
     open(true);
@@ -44,6 +44,8 @@ describe('CurationPage', () => {
 
     expect(await screen.findByText(/"Cast" doesn't look like a real artist/)).toBeInTheDocument();
     expect(screen.queryByText(/"Band" doesn't look like a real artist/)).not.toBeInTheDocument();
+    expect(screen.getByText(/34 songs · asked for by ann/)).toBeInTheDocument();
+    expect(screen.getByText(/2 songs · new release by an artist you watch/)).toBeInTheDocument();
   });
 
   it('lets an admin make a radio station and shows what is on air', async () => {

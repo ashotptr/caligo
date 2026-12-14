@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Caligo.Catalog.Application.Music;
@@ -17,6 +18,7 @@ namespace Caligo.Catalog.Infrastructure.Music
         private static readonly char[] Separators = { '/', '\\', '\0' };
 
         private readonly CatalogOptions _options;
+        private readonly ConcurrentDictionary<string, KnownFolder> _known = new(StringComparer.Ordinal);
 
         public CaligoMusicLibrary(IOptions<CatalogOptions> options)
         {
@@ -61,76 +63,100 @@ namespace Caligo.Catalog.Infrastructure.Music
                 cancellationToken.ThrowIfCancellationRequested();
 
                 var name = Path.GetFileName(folder);
-                var metadataPath = Path.Combine(folder, AlbumMetadata);
+                var metadata = new FileInfo(Path.Combine(folder, AlbumMetadata));
 
-                if (!File.Exists(metadataPath))
+                if (!metadata.Exists)
                 {
                     problems.Add($"mixtape/{name}: no {AlbumMetadata}.");
 
                     continue;
                 }
 
-                try
+                var stamp = new FolderStamp(Directory.GetLastWriteTimeUtc(folder), metadata.LastWriteTimeUtc, metadata.Length);
+
+                if (!_known.TryGetValue(name, out var known) || known.Stamp != stamp)
                 {
-                    using var document = JsonDocument.Parse(File.ReadAllText(metadataPath));
+                    var found = new List<string>();
 
-                    var album = document.RootElement;
-                    var title = Text(album, "albumTitle");
-                    var artist = Text(album, "albumArtist");
-                    var cover = Text(album, "coverFile");
+                    known = new KnownFolder(stamp, ReadRelease(folder, name, metadata.FullName, found));
+                    problems.AddRange(found);
 
-                    if (title is null || artist is null ||
-                        !album.TryGetProperty("tracks", out var listed) || listed.ValueKind != JsonValueKind.Array)
+                    if (found.Count == 0)
                     {
-                        problems.Add($"mixtape/{name}: {AlbumMetadata} is missing albumTitle, albumArtist or tracks.");
+                        _known[name] = known;
+                    }
+                }
 
+                if (known.Release is { } release)
+                {
+                    releases.Add(release);
+                }
+            }
+        }
+
+        private LibraryRelease? ReadRelease(string folder, string name, string metadataPath, List<string> problems)
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(File.ReadAllText(metadataPath));
+
+                var album = document.RootElement;
+                var title = Text(album, "albumTitle");
+                var artist = Text(album, "albumArtist");
+                var cover = Text(album, "coverFile");
+
+                if (title is null || artist is null ||
+                    !album.TryGetProperty("tracks", out var listed) || listed.ValueKind != JsonValueKind.Array)
+                {
+                    problems.Add($"mixtape/{name}: {AlbumMetadata} is missing albumTitle, albumArtist or tracks.");
+
+                    return null;
+                }
+
+                var tracks = new List<LibraryTrack>();
+                var albumLicence = Licence(album, null);
+
+                foreach (var entry in listed.EnumerateArray())
+                {
+                    var file = Text(entry, "file");
+
+                    if (file is null)
+                    {
                         continue;
                     }
 
-                    var tracks = new List<LibraryTrack>();
-                    var albumLicence = Licence(album, null);
+                    var track = Track(
+                        folder,
+                        file,
+                        _options.MixtapeUrlPrefix + MixtapePaths.Segment(name) + "/" + MixtapePaths.Segment(file),
+                        Text(entry, "title") ?? Path.GetFileNameWithoutExtension(file),
+                        artist,
+                        $"mixtape/{name}/{file}",
+                        problems,
+                        Licence(entry, albumLicence));
 
-                    foreach (var entry in listed.EnumerateArray())
+                    if (track is not null)
                     {
-                        var file = Text(entry, "file");
-
-                        if (file is null)
-                        {
-                            continue;
-                        }
-
-                        var track = Track(
-                            folder,
-                            file,
-                            _options.MixtapeUrlPrefix + MixtapePaths.Segment(name) + "/" + MixtapePaths.Segment(file),
-                            Text(entry, "title") ?? Path.GetFileNameWithoutExtension(file),
-                            artist,
-                            $"mixtape/{name}/{file}",
-                            problems,
-                            Licence(entry, albumLicence));
-
-                        if (track is not null)
-                        {
-                            tracks.Add(track);
-                        }
-                    }
-
-                    if (tracks.Count > 0)
-                    {
-                        releases.Add(new LibraryRelease(
-                            title,
-                            artist,
-                            cover is null
-                                ? null
-                                : _options.MixtapeUrlPrefix + MixtapePaths.Segment(name) + "/" + MixtapePaths.Segment(cover),
-                            tracks.Count == 1,
-                            tracks));
+                        tracks.Add(track);
                     }
                 }
-                catch (JsonException)
-                {
-                    problems.Add($"mixtape/{name}: {AlbumMetadata} is not valid JSON.");
-                }
+
+                return tracks.Count == 0
+                    ? null
+                    : new LibraryRelease(
+                        title,
+                        artist,
+                        cover is null
+                            ? null
+                            : _options.MixtapeUrlPrefix + MixtapePaths.Segment(name) + "/" + MixtapePaths.Segment(cover),
+                        tracks.Count == 1,
+                        tracks);
+            }
+            catch (JsonException)
+            {
+                problems.Add($"mixtape/{name}: {AlbumMetadata} is not valid JSON.");
+
+                return null;
             }
         }
 
@@ -292,5 +318,9 @@ namespace Caligo.Catalog.Infrastructure.Music
             !string.IsNullOrWhiteSpace(value.GetString())
                 ? value.GetString()!.Trim()
                 : null;
+
+        private readonly record struct FolderStamp(DateTime Folder, DateTime Metadata, long Length);
+
+        private sealed record KnownFolder(FolderStamp Stamp, LibraryRelease? Release);
     }
 }

@@ -214,7 +214,7 @@ public class MusicQueueTests
 
     [Theory]
     [InlineData(null, MusicRequest.Duplicate, "It's already in the Thesaurarium.", 0)]
-    [InlineData(11, MusicRequest.Published, "Added.", 12)]
+    [InlineData(11, MusicRequest.Published, "Added.", 11)]
     public async Task AnInterruptedAlbum_FoundAlreadyPublished_IsItsOwnAndNotADuplicate(int? before, string status, string message, int tracks)
     {
         var request = Waiting(attempts: 3);
@@ -289,8 +289,25 @@ public class MusicQueueTests
 
         _removalStore.Verify(s => s.MarkRestoredAsync(3, "identity-writer", It.IsAny<DateTime>(), It.IsAny<CancellationToken>()));
         Assert.Contains(new MusicAdminRequest("publish", "band-record"), _admin);
+        _sync.Verify(s => s.PublishedAsync("band-record"));
         _requests.Verify(s => s.FinishAsync(9, MusicRequest.Published, "Restored.", It.IsAny<FetchOutcome>(), It.IsAny<string>(),
             It.IsAny<DateTime>(), It.IsAny<CancellationToken>()));
+    }
+
+    [Fact]
+    public async Task TheNightlySearch_IsNotShownAsAPerson()
+    {
+        PendingFolder Album(string folder, params string[] owners) => new(folder, folder, "Band", owners, 1, 1, null, null);
+
+        _pending.Setup(p => p.ListAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new[] { Album("found", MusicRequest.Curator), Album("wanted", MusicRequest.Curator, "ann") });
+        _requests.Setup(s => s.LatestByFolderAsync(It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
+                 .ReturnsAsync(new Dictionary<string, MusicRequest>());
+
+        var pending = (await Service().PendingAsync(new Caller("identity-admin", true, true))).Value!;
+
+        Assert.Empty(pending.Single(item => item.Folder == "found").Owners);
+        Assert.Equal(new[] { "ann" }, pending.Single(item => item.Folder == "wanted").Owners);
     }
 
     [Fact]

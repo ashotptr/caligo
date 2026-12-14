@@ -204,7 +204,8 @@ const PendingItem = ({ item }: { item: PendingMusic }) => {
           {` · ${item.artist}`}
         </p>
         <p className="post-meta">
-          {item.tracks} song{item.tracks === 1 ? '' : 's'} · asked for by {item.owners.join(', ')}
+          {item.tracks} song{item.tracks === 1 ? '' : 's'} ·{' '}
+          {item.owners.length > 0 ? `asked for by ${item.owners.join(', ')}` : 'new release by an artist you watch'}
           {item.requestedAt ? ` · ${formatDay(item.requestedAt)}` : ''}
         </p>
         {item.genericArtist && (

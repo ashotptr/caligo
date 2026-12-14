@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
 using Caligo.Catalog.Application.Abstractions;
@@ -10,7 +11,7 @@ public class MixtapeVisibilityCacheTests
 {
     private readonly Mock<ICaligoEngine> _engine = new();
     private readonly FakeTimeProvider _time = new();
-    private readonly Queue<TaskCompletionSource<IReadOnlySet<string>?>> _answers = new();
+    private readonly ConcurrentQueue<TaskCompletionSource<IReadOnlySet<string>?>> _answers = new();
     private int _asked;
 
     public MixtapeVisibilityCacheTests()
@@ -20,7 +21,7 @@ public class MixtapeVisibilityCacheTests
                {
                    Interlocked.Increment(ref _asked);
 
-                   return _answers.Dequeue().Task;
+                   return _answers.TryDequeue(out var answer) ? answer.Task : Task.FromResult<IReadOnlySet<string>?>(null);
                });
     }
 
@@ -50,10 +51,12 @@ public class MixtapeVisibilityCacheTests
         var answer = Answer();
         var visitors = Enumerable.Range(0, 5).Select(_ => cache.VisibleAsync(null, _engine.Object)).ToArray();
 
+        Assert.False(cache.Known);
         answer.SetResult(Folders("one"));
 
         Assert.All(await Task.WhenAll(visitors), seen => Assert.Equal(Folders("one"), seen));
         Assert.Equal(1, _asked);
+        Assert.True(cache.Known);
     }
 
     [Fact]
@@ -89,6 +92,35 @@ public class MixtapeVisibilityCacheTests
         await cache.VisibleAsync(null, _engine.Object);
 
         Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref _asked) == 3, TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
+    public async Task APublishedAlbum_ShowsAtOnce_ToEveryone()
+    {
+        var cache = await FilledAsync("one");
+        Answer().SetResult(Folders("one", "private"));
+        await cache.RefreshAsync("levon", _engine.Object);
+
+        cache.Publish("new");
+
+        Assert.Equal(Folders("one", "new"), await cache.VisibleAsync(null, _engine.Object).WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(Folders("one", "private", "new"),
+            await cache.VisibleAsync("levon", _engine.Object).WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
+    public async Task AnAlbumPublishedWhileTheListIsRead_StaysVisible()
+    {
+        var cache = await FilledAsync("one");
+        var answer = Answer();
+        var refresh = cache.RefreshAsync(null, _engine.Object);
+
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref _asked) == 2, TimeSpan.FromSeconds(5)));
+        cache.Publish("new");
+        answer.SetResult(Folders("one"));
+        await refresh;
+
+        Assert.Equal(Folders("one", "new"), await cache.VisibleAsync(null, _engine.Object));
     }
 
     [Fact]

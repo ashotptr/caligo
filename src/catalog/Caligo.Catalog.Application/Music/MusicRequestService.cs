@@ -250,7 +250,7 @@ public class MusicRequestService
                     folder.Folder,
                     folder.Title,
                     folder.Artist,
-                    folder.Owners,
+                    folder.Owners.Where(owner => owner != MusicRequest.Curator).ToList(),
                     folder.Tracks,
                     folder.AlbumId,
                     folder.SingleId,
@@ -308,7 +308,7 @@ public class MusicRequestService
         var decided = await _requests.DecideAsync(
             folder, MusicRequest.AwaitingApproval, MusicRequest.Published, decidedBy, Now(), null, CancellationToken.None);
 
-        _sync.Request();
+        await _sync.PublishedAsync(folder);
 
         return decided;
     }

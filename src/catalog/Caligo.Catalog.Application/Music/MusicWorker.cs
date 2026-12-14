@@ -183,7 +183,7 @@ public class MusicWorker
             case FetchResult.Duplicate when request.TracksFetched > 0 && request.Source != MusicRequest.RestoreSource:
                 _sync.Request();
                 await _requests.FinishAsync(request.RequestId, MusicRequest.Published, "Added.",
-                    outcome with { Fetched = outcome.Expected ?? request.TracksFetched.Value }, log, Now(), CancellationToken.None);
+                    outcome with { Fetched = request.TracksFetched.Value }, log, Now(), CancellationToken.None);
                 break;
 
             case FetchResult.Duplicate:

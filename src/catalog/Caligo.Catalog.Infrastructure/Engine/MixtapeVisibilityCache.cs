@@ -10,6 +10,7 @@ namespace Caligo.Catalog.Infrastructure.Engine
 
         private readonly ConcurrentDictionary<string, Entry> _entries = new(StringComparer.Ordinal);
         private readonly Dictionary<string, Task<IReadOnlySet<string>?>> _running = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> _published = new(StringComparer.Ordinal);
         private readonly TimeProvider _time;
         private int _version;
 
@@ -17,6 +18,8 @@ namespace Caligo.Catalog.Infrastructure.Engine
         {
             _time = time;
         }
+
+        public bool Known => _entries.ContainsKey(string.Empty);
 
         public async Task<IReadOnlySet<string>> VisibleAsync(
             string? user, ICaligoEngine engine, CancellationToken cancellationToken = default)
@@ -61,6 +64,19 @@ namespace Caligo.Catalog.Infrastructure.Engine
 
         public void Forget() => Interlocked.Increment(ref _version);
 
+        public void Publish(string folder)
+        {
+            lock (_published)
+            {
+                _published[folder] = Interlocked.Increment(ref _version);
+
+                foreach (var (key, entry) in _entries)
+                {
+                    _entries[key] = entry with { Folders = entry.Folders.Append(folder).ToHashSet(StringComparer.Ordinal) };
+                }
+            }
+        }
+
         private async Task<IReadOnlySet<string>?> FetchAsync(string key, string? user, ICaligoEngine engine)
         {
             try
@@ -68,12 +84,20 @@ namespace Caligo.Catalog.Infrastructure.Engine
                 var version = Volatile.Read(ref _version);
                 var fetched = await engine.VisibleMixtapeFoldersAsync(user);
 
-                if (fetched is not null)
+                if (fetched is null)
                 {
-                    _entries[key] = new Entry(fetched, _time.GetUtcNow(), version);
+                    return null;
                 }
 
-                return fetched;
+                lock (_published)
+                {
+                    var since = _published.Where(published => published.Value > version).Select(published => published.Key);
+                    var folders = fetched.Concat(since).ToHashSet(StringComparer.Ordinal);
+
+                    _entries[key] = new Entry(folders, _time.GetUtcNow(), version);
+
+                    return folders;
+                }
             }
             finally
             {
