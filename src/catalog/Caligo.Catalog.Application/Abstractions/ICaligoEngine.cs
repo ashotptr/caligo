@@ -14,9 +14,9 @@ public interface ICaligoEngine
 
     Task<AskAnswer?> AskAsync(string sessionId, string query, CancellationToken cancellationToken = default);
 
-    IAsyncEnumerable<string> AddToRotationAsync(RotationRequest request, CancellationToken cancellationToken = default);
-
     IAsyncEnumerable<string> MusicAdminAsync(MusicAdminRequest request, CancellationToken cancellationToken = default);
+
+    IAsyncEnumerable<string> RadioStationAsync(RadioStationRequest request, CancellationToken cancellationToken = default);
 
     IAsyncEnumerable<string> LicensedFetchAsync(string request, CancellationToken cancellationToken = default);
 

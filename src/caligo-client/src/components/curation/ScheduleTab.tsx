@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { apiError } from '../../api/errors';
-import { useGetScheduleQuery, useRunNowMutation, useSetPausedMutation } from '../../api/musicApi';
+import { useGetScheduleQuery, useRunAllMutation, useRunNowMutation, useSetPausedMutation } from '../../api/musicApi';
 import { useToast } from '../../store/hooks';
 
 const when = (utc: string) => new Date(`${utc}Z`).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -10,6 +10,7 @@ const ScheduleTab = () => {
   const { currentData: schedule, error } = useGetScheduleQuery(undefined, { pollingInterval: 15000 });
   const [setPaused, { isLoading: pausing }] = useSetPausedMutation();
   const [runNow, { isLoading: starting }] = useRunNowMutation();
+  const [runAll, { isLoading: startingAll }] = useRunAllMutation();
   const [count, setCount] = useState(20);
 
   if (error) {
@@ -42,6 +43,9 @@ const ScheduleTab = () => {
             ? `The night window is open: ${schedule.usedThisWindow} of ${schedule.batchPerWindow} used.`
             : `Next night window: ${when(schedule.nextWindowUtc)}.`}
         </li>
+        {schedule.lowDisk && (
+          <li>Downloads wait: less than {schedule.minFreeGigabytes} GB of disk space is free.</li>
+        )}
         {schedule.runNowLeft > 0 && schedule.runNowUntil && (
           <li>{schedule.runNowLeft} list albums may run now, until {when(schedule.runNowUntil)}.</li>
         )}
@@ -68,8 +72,12 @@ const ScheduleTab = () => {
         <button type="button" disabled={starting} onClick={() => act(() => runNow(count).unwrap(), `${count} list albums may run now.`)}>
           Run now
         </button>
+        <button type="button" disabled={startingAll || schedule.waitingLists + schedule.waitingNewReleases === 0}
+          onClick={() => act(() => runAll().unwrap(), 'Every waiting list album may run now.')}>
+          Run all
+        </button>
       </div>
-      <p className="hint">Run now downloads that many albums from the lists soon. 0 cancels it.</p>
+      <p className="hint">Run now downloads that many albums from the lists soon. Run all downloads every waiting one. 0 cancels it.</p>
     </section>
   );
 };

@@ -51,7 +51,8 @@ namespace Caligo.Catalog.Infrastructure.Music
         private async Task ImportReleaseAsync(
             LibraryRelease release, IReadOnlySet<string> present, Counts counts, CancellationToken cancellationToken)
         {
-            var artist = await ArtistAsync(release.Artist, counts, cancellationToken);
+            var artists = await ArtistsAsync(release.Artist, counts, cancellationToken);
+            var artist = artists[0];
 
             var releaseDate = release.Tracks.Min(t => t.ReleaseDate);
             var numbers = TrackNumbers(release.Tracks);
@@ -61,11 +62,11 @@ namespace Caligo.Catalog.Infrastructure.Music
 
             if (release.IsSingle)
             {
-                single = await SingleAsync(release, artist, releaseDate, present, counts, cancellationToken);
+                single = await SingleAsync(release, artists, releaseDate, present, counts, cancellationToken);
             }
             else
             {
-                album = await AlbumAsync(release, artist, releaseDate, present, counts, cancellationToken);
+                album = await AlbumAsync(release, artists, releaseDate, present, counts, cancellationToken);
             }
 
             for (var index = 0; index < release.Tracks.Count; index++)
@@ -122,12 +123,25 @@ namespace Caligo.Catalog.Infrastructure.Music
 
                 await _db.SaveChangesAsync(cancellationToken);
 
-                _db.SongArtists.Add(new SongArtist
+                foreach (var credited in artists)
                 {
-                    SongId = song.SongId,
-                    ArtistId = artist.ArtistId,
-                    Role = SongArtist.PrimaryRole
-                });
+                    _db.SongArtists.Add(new SongArtist
+                    {
+                        SongId = song.SongId,
+                        ArtistId = credited.ArtistId,
+                        Role = SongArtist.PrimaryRole
+                    });
+                }
+
+                foreach (var featuredId in await FeaturedAsync(title, artists, cancellationToken))
+                {
+                    _db.SongArtists.Add(new SongArtist
+                    {
+                        SongId = song.SongId,
+                        ArtistId = featuredId,
+                        Role = SongArtist.FeaturedRole
+                    });
+                }
 
                 foreach (var genreId in await GenresAsync(track.Genres, cancellationToken))
                 {
@@ -155,15 +169,55 @@ namespace Caligo.Catalog.Infrastructure.Music
                 : Enumerable.Range(1, tracks.Count).ToList();
         }
 
-        private async Task<Artist> ArtistAsync(string name, Counts counts, CancellationToken cancellationToken)
+        private async Task<IReadOnlyList<Artist>> ArtistsAsync(string name, Counts counts, CancellationToken cancellationToken)
         {
-            var fitted = Fit(name, Artist.MaxNameLength);
-            var pattern = ContentRows.EscapeLike(fitted);
+            var artists = new List<Artist>();
 
-            var artist = await _db.Artists
+            foreach (var part in MusicArtists.Split(name))
+            {
+                var artist = await ArtistAsync(part, counts, cancellationToken);
+
+                if (artists.All(a => a.ArtistId != artist.ArtistId))
+                {
+                    artists.Add(artist);
+                }
+            }
+
+            return artists;
+        }
+
+        private async Task<IReadOnlyList<int>> FeaturedAsync(
+            string title, IReadOnlyList<Artist> credited, CancellationToken cancellationToken)
+        {
+            var found = new List<int>();
+
+            foreach (var name in MusicArtists.Featured(title))
+            {
+                if (await FindArtistAsync(Fit(name, Artist.MaxNameLength), cancellationToken) is { } artist &&
+                    credited.All(a => a.ArtistId != artist.ArtistId) && !found.Contains(artist.ArtistId))
+                {
+                    found.Add(artist.ArtistId);
+                }
+            }
+
+            return found;
+        }
+
+        private Task<Artist?> FindArtistAsync(string name, CancellationToken cancellationToken)
+        {
+            var pattern = ContentRows.EscapeLike(name);
+
+            return _db.Artists
                 .Where(a => EF.Functions.ILike(a.Name, pattern, "\\"))
                 .OrderBy(a => a.ArtistId)
                 .FirstOrDefaultAsync(cancellationToken);
+        }
+
+        private async Task<Artist> ArtistAsync(string name, Counts counts, CancellationToken cancellationToken)
+        {
+            var fitted = Fit(name, Artist.MaxNameLength);
+
+            var artist = await FindArtistAsync(fitted, cancellationToken);
 
             if (artist is not null)
             {
@@ -215,7 +269,7 @@ namespace Caligo.Catalog.Infrastructure.Music
 
         private async Task<Album> AlbumAsync(
             LibraryRelease release,
-            Artist artist,
+            IReadOnlyList<Artist> artists,
             DateOnly? releaseDate,
             IReadOnlySet<string> present,
             Counts counts,
@@ -223,11 +277,16 @@ namespace Caligo.Catalog.Infrastructure.Music
         {
             var title = Fit(release.Title, Album.MaxTitleLength);
             var pattern = ContentRows.EscapeLike(title);
+            var primaryId = artists[0].ArtistId;
 
-            var album = await (
+            var album = release.CoverUri is { } coverUri
+                ? await _db.Albums.Where(a => a.CoverUri == coverUri).OrderBy(a => a.AlbumId).FirstOrDefaultAsync(cancellationToken)
+                : null;
+
+            album ??= await (
                 from a in _db.Albums
                 join link in _db.AlbumArtists on a.AlbumId equals link.AlbumId
-                where link.ArtistId == artist.ArtistId && EF.Functions.ILike(a.Title, pattern, "\\")
+                where link.ArtistId == primaryId && EF.Functions.ILike(a.Title, pattern, "\\")
                 orderby a.AlbumId
                 select a).FirstOrDefaultAsync(cancellationToken);
 
@@ -249,7 +308,10 @@ namespace Caligo.Catalog.Infrastructure.Music
 
             await _db.SaveChangesAsync(cancellationToken);
 
-            _db.AlbumArtists.Add(new AlbumArtist { AlbumId = album.AlbumId, ArtistId = artist.ArtistId });
+            foreach (var credited in artists)
+            {
+                _db.AlbumArtists.Add(new AlbumArtist { AlbumId = album.AlbumId, ArtistId = credited.ArtistId });
+            }
 
             await _db.SaveChangesAsync(cancellationToken);
 
@@ -260,7 +322,7 @@ namespace Caligo.Catalog.Infrastructure.Music
 
         private async Task<SingleRelease> SingleAsync(
             LibraryRelease release,
-            Artist artist,
+            IReadOnlyList<Artist> artists,
             DateOnly? releaseDate,
             IReadOnlySet<string> present,
             Counts counts,
@@ -268,11 +330,16 @@ namespace Caligo.Catalog.Infrastructure.Music
         {
             var title = Fit(release.Title, SingleRelease.MaxTitleLength);
             var pattern = ContentRows.EscapeLike(title);
+            var primaryId = artists[0].ArtistId;
 
-            var single = await (
+            var single = release.CoverUri is { } coverUri
+                ? await _db.Singles.Where(s => s.CoverUri == coverUri).OrderBy(s => s.SingleId).FirstOrDefaultAsync(cancellationToken)
+                : null;
+
+            single ??= await (
                 from s in _db.Singles
                 join link in _db.SingleArtists on s.SingleId equals link.SingleId
-                where link.ArtistId == artist.ArtistId && EF.Functions.ILike(s.Title, pattern, "\\")
+                where link.ArtistId == primaryId && EF.Functions.ILike(s.Title, pattern, "\\")
                 orderby s.SingleId
                 select s).FirstOrDefaultAsync(cancellationToken);
 
@@ -294,7 +361,10 @@ namespace Caligo.Catalog.Infrastructure.Music
 
             await _db.SaveChangesAsync(cancellationToken);
 
-            _db.SingleArtists.Add(new SingleArtist { SingleId = single.SingleId, ArtistId = artist.ArtistId });
+            foreach (var credited in artists)
+            {
+                _db.SingleArtists.Add(new SingleArtist { SingleId = single.SingleId, ArtistId = credited.ArtistId });
+            }
 
             await _db.SaveChangesAsync(cancellationToken);
 

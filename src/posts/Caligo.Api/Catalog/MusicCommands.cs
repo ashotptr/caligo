@@ -18,11 +18,14 @@ public static class MusicCommands
     public const string Status = "music-status";
     public const string Scan = "music-scan";
     public const string PostDraft = "post-draft";
+    public const string SetArtists = "set-artists";
 
     public const string Usage = "usage: set-role <user name or email> <Admin|Writer|Reader>";
     public const string DraftUsage = "usage: post-draft <user name or email> <title> < text.md";
+    public const string AddUsage = "usage: music-add [user name or email] < list.txt (without a name, the site's only admin is used)";
+    public const string ArtistsUsage = "usage: set-artists <album|single> <id> < names.txt (one artist per line)";
 
-    private static readonly string[] All = { SetRole, Add, Run, Pause, Resume, Status, Scan, PostDraft };
+    private static readonly string[] All = { SetRole, Add, Run, Pause, Resume, Status, Scan, PostDraft, SetArtists };
 
     public static bool Requested(string[] args) => All.Any(args.Contains);
 
@@ -38,12 +41,7 @@ public static class MusicCommands
                 return await SetRoleAsync(services, rest);
 
             case Add:
-                var added = await services.GetRequiredService<MusicBatchService>().AddCuratorListAsync((input ?? Console.In).ReadToEnd());
-
-                return added.Value is { } list
-                    ? (true, string.Join('\n', list.Lines.Select(line => $"{line.Line}: {line.Outcome}{(line.Message is null ? "" : $" ({line.Message})")}")
-                        .Append($"queued {list.Queued}, already waiting {list.AlreadyWaiting}, refused {list.Refused}")))
-                    : (false, added.Error ?? added.Status.ToString());
+                return await AddAsync(services, rest, input ?? Console.In);
 
             case Run:
                 var count = rest.Length > 0 && int.TryParse(rest[0], NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) ? parsed : 20;
@@ -76,9 +74,37 @@ public static class MusicCommands
             case PostDraft:
                 return await PostDraftAsync(services, rest, input ?? Console.In);
 
+            case SetArtists:
+                return await SetArtistsAsync(services, rest, input ?? Console.In);
+
             default:
                 return (false, Usage);
         }
+    }
+
+    private static async Task<(bool Ok, string Message)> AddAsync(IServiceProvider services, string[] rest, TextReader input)
+    {
+        if (rest.Length > 1)
+        {
+            return (false, AddUsage);
+        }
+
+        var users = services.GetRequiredService<UserManager<ApplicationUser>>();
+        var found = rest.Length == 1
+            ? new[] { await users.FindByNameAsync(rest[0]) ?? await users.FindByEmailAsync(rest[0]) }
+            : (await users.GetUsersInRoleAsync(UserRoles.Admin)).ToArray();
+
+        if (found is not [{ } user])
+        {
+            return (false, rest.Length == 1 ? "There's no such account." : AddUsage);
+        }
+
+        var added = await services.GetRequiredService<MusicBatchService>().AddListForAsync(input.ReadToEnd(), user.Id, user.UserName ?? user.Id);
+
+        return added.Value is { } list
+            ? (true, string.Join('\n', list.Lines.Select(line => $"{line.Line}: {line.Outcome}{(line.Message is null ? "" : $" ({line.Message})")}")
+                .Append($"queued {list.Queued}, already waiting {list.AlreadyWaiting}, refused {list.Refused}, for {user.UserName}")))
+            : (false, added.Error ?? added.Status.ToString());
     }
 
     private static async Task<(bool Ok, string Message)> PostDraftAsync(IServiceProvider services, string[] rest, TextReader input)
@@ -111,6 +137,22 @@ public static class MusicCommands
         return saved.Value is { } post
             ? (true, $"Draft {post.Id} saved: {post.Title}")
             : (false, saved.Error ?? saved.Status.ToString());
+    }
+
+    private static async Task<(bool Ok, string Message)> SetArtistsAsync(IServiceProvider services, string[] rest, TextReader input)
+    {
+        if (rest.Length != 2 || !int.TryParse(rest[1], NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+        {
+            return (false, ArtistsUsage);
+        }
+
+        var kind = rest[0].Trim().ToLowerInvariant();
+        var names = MusicCreditService.Names(input.ReadToEnd().Split('\n'));
+        var result = await services.GetRequiredService<MusicCreditService>().SetAsync(kind, id, names, new Caller("console", true));
+
+        return result.Status == ResultStatus.Ok
+            ? (true, $"The {kind} {id} is credited to {string.Join(", ", names)}.")
+            : (false, result.Error ?? result.Status.ToString());
     }
 
     private static async Task<(bool Ok, string Message)> SetRoleAsync(IServiceProvider services, string[] rest)

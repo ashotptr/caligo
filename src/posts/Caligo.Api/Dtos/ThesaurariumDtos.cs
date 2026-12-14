@@ -8,4 +8,6 @@ public record QueueTrackRequest(int ContentId);
 
 public record AskRequest(string Query, string? SessionId);
 
-public record RotationJobRequest(int? AlbumId, int? SingleId, int? ContentId);
+public record StationSongsRequest(int? AlbumId, int? SingleId, int? ContentId);
+
+public record StationNameRequest(string? Name);

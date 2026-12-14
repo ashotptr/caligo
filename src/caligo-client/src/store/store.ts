@@ -1,8 +1,9 @@
 import { combineReducers, configureStore } from '@reduxjs/toolkit';
 import type { Action, ThunkAction } from '@reduxjs/toolkit';
 import { setupListeners } from '@reduxjs/toolkit/query';
+import { onTokensRenewed } from '../api/axios';
 import { caligoApi } from './api';
-import auth from './authSlice';
+import auth, { tokensRenewed } from './authSlice';
 import collections from './collectionsSlice';
 import omniscient from './omniscientSlice';
 import toast from './toastSlice';
@@ -31,3 +32,5 @@ export type AppThunk<ReturnType = void> = ThunkAction<ReturnType, RootState, unk
 export const store = makeStore();
 
 setupListeners(store.dispatch);
+
+onTokensRenewed(accessToken => store.dispatch(tokensRenewed(accessToken)));

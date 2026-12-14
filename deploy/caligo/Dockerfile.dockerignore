@@ -1,7 +1,7 @@
 *
 !src/caligo/
 !deploy/caligo/entrypoint.sh
-!deploy/caligo/cgi/radio_rotation
+!deploy/caligo/cgi/radio_station
 !deploy/caligo/cgi/music_admin
 !deploy/caligo/cgi/licensed_fetch
 !deploy/caligo/cgi/album_fetch

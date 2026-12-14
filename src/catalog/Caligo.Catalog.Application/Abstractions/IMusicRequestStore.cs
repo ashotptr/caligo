@@ -51,6 +51,11 @@ public interface IMusicRequestStore
 
     Task<IReadOnlyDictionary<string, MusicRequest>> LatestByFolderAsync(IReadOnlyCollection<string> folders,
         CancellationToken cancellationToken = default);
+
+
+    Task<int> LinkPublishedAsync(string mixtapePrefix, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<AdderDto>> AddersAsync(CancellationToken cancellationToken = default);
 }
 
 public interface IPendingMusic

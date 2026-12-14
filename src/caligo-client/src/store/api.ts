@@ -42,7 +42,9 @@ export const caligoApi = createApi({
     'Pending',
     'Schedule',
     'WatchedArtists',
-    'Screenshots'
+    'Screenshots',
+    'Stations',
+    'OnAir'
   ],
   endpoints: () => ({})
 });

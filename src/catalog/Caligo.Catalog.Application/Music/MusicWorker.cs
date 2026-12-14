@@ -9,9 +9,9 @@ public class MusicWorker
     public static readonly TimeSpan Lease = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan LeaseRenewal = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan ProgressEvery = TimeSpan.FromSeconds(2);
-    public static readonly TimeSpan DiskWait = TimeSpan.FromMinutes(30);
-    public const long MinFreeBytes = 2L * 1024 * 1024 * 1024;
     public const int LogLines = 100;
+
+    private static readonly SemaphoreSlim ClaimGate = new(1, 1);
 
     private readonly IMusicRequestStore _requests;
     private readonly IMusicRemovalStore _removals;
@@ -59,29 +59,16 @@ public class MusicWorker
 
     public async Task<bool> RunOnceAsync(CancellationToken stoppingToken)
     {
-        if (!_engine.IsConfigured)
+        if (!_engine.IsConfigured || DiskLow())
         {
             return false;
         }
 
-        var now = Now();
-        var plan = MusicSchedule.Plan(await _worker.GetAsync(stoppingToken), now, _rules);
-
-        if (plan.MaxPriority is not { } maxPriority)
-        {
-            return false;
-        }
-
-        var request = await _requests.ClaimAsync(now, now + Lease, maxPriority, stoppingToken);
+        var request = await ClaimAsync(stoppingToken);
 
         if (request is null)
         {
             return false;
-        }
-
-        if (request.Priority > MusicRequest.PriorityNow)
-        {
-            await _worker.ConsumeAsync(plan.UsesRunNow, plan.WindowStart, now, CancellationToken.None);
         }
 
         try
@@ -98,6 +85,37 @@ public class MusicWorker
         return true;
     }
 
+    public bool DiskLow() => _disk.AvailableBytes() is { } free && free < _rules.MinFreeBytes;
+
+    private async Task<MusicRequest?> ClaimAsync(CancellationToken stoppingToken)
+    {
+        await ClaimGate.WaitAsync(stoppingToken);
+
+        try
+        {
+            var now = Now();
+            var plan = MusicSchedule.Plan(await _worker.GetAsync(stoppingToken), now, _rules);
+
+            if (plan.MaxPriority is not { } maxPriority)
+            {
+                return null;
+            }
+
+            var request = await _requests.ClaimAsync(now, now + Lease, maxPriority, stoppingToken);
+
+            if (request is not null && request.Priority > MusicRequest.PriorityNow && request.Priority <= maxPriority)
+            {
+                await _worker.ConsumeAsync(plan.UsesRunNow, plan.WindowStart, now, CancellationToken.None);
+            }
+
+            return request;
+        }
+        finally
+        {
+            ClaimGate.Release();
+        }
+    }
+
     private async Task ProcessAsync(MusicRequest request, CancellationToken stoppingToken)
     {
         if (request.RequestedBy != MusicRequest.Curator && !await _requesters.CanAddAsync(request.RequestedBy, stoppingToken))
@@ -105,14 +123,6 @@ public class MusicWorker
             await _requests.FinishAsync(request.RequestId, MusicRequest.Cancelled,
                 "The person who asked for it can no longer add music.", null, null, Now(), CancellationToken.None);
             await RestoreEndedAsync(request);
-
-            return;
-        }
-
-        if (_disk.AvailableBytes() is { } free && free < MinFreeBytes)
-        {
-            await _requests.RetryLaterAsync(request.RequestId, Now() + DiskWait, "Waiting for free disk space.", null, Now(),
-                CancellationToken.None);
 
             return;
         }
@@ -168,6 +178,12 @@ public class MusicWorker
         {
             case FetchResult.Fetched:
                 await FetchedAsync(request, outcome, log);
+                break;
+
+            case FetchResult.Duplicate when request.TracksFetched > 0 && request.Source != MusicRequest.RestoreSource:
+                _sync.Request();
+                await _requests.FinishAsync(request.RequestId, MusicRequest.Published, "Added.",
+                    outcome with { Fetched = outcome.Expected ?? request.TracksFetched.Value }, log, Now(), CancellationToken.None);
                 break;
 
             case FetchResult.Duplicate:

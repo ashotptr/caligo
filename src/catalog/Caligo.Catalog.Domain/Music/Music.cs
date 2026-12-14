@@ -59,6 +59,7 @@ public class Song
 public class SongArtist
 {
     public const string PrimaryRole = "primary";
+    public const string FeaturedRole = "featured";
 
     public int SongId { get; set; }
 

@@ -86,10 +86,15 @@ public static partial class EngineOutcome
         return new FetchOutcome(
             FetchResult.Failed,
             null,
-            failure ?? "The download stopped before it finished.",
+            failure is null ? "The download stopped before it finished." : Plain(failure),
             expected,
             0);
     }
+
+    private static string Plain(string failure) =>
+        failure.StartsWith("Metadata Fetch Failed", StringComparison.Ordinal) ? "The album's details couldn't be read."
+        : failure.Contains("No tracks downloaded", StringComparison.Ordinal) ? "No songs could be downloaded."
+        : "The download couldn't start.";
 
     private static int Number(string text) => int.Parse(text, NumberStyles.None, CultureInfo.InvariantCulture);
 

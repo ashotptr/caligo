@@ -118,6 +118,11 @@ public class MeaningTests : IClassFixture<SqliteApiFactory>
     {
         public string? UserName => null;
 
+        public bool IsAdministrator => false;
+
+        public Task<IReadOnlySet<string>> CuratorIdsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlySet<string>>(new HashSet<string>());
+
         public Task<HiddenMusic> HiddenAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(new HiddenMusic(hidden, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>()));
 

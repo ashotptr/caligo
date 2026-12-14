@@ -26,7 +26,9 @@ public record ScheduleDto(
     bool NewReleasesEnabled,
     DateTime? LastScanAt,
     string? LastScan,
-    bool DeezerReady = false);
+    bool DeezerReady = false,
+    bool LowDisk = false,
+    int MinFreeGigabytes = 0);
 
 public class MusicBatchService
 {
@@ -43,6 +45,7 @@ public class MusicBatchService
     private readonly MusicRules _rules;
     private readonly TimeProvider _time;
     private readonly MusicSources? _sources;
+    private readonly IMusicDisk? _disk;
 
     public MusicBatchService(
         MusicRequestService requests,
@@ -52,7 +55,8 @@ public class MusicBatchService
         ICatalogViewer viewer,
         MusicRules rules,
         TimeProvider time,
-        MusicSources? sources = null)
+        MusicSources? sources = null,
+        IMusicDisk? disk = null)
     {
         _requests = requests;
         _store = store;
@@ -62,6 +66,7 @@ public class MusicBatchService
         _rules = rules;
         _time = time;
         _sources = sources;
+        _disk = disk;
     }
 
     public async Task<Result<ListResultDto>> AddListAsync(string? text, Caller caller, CancellationToken cancellationToken = default)
@@ -74,8 +79,9 @@ public class MusicBatchService
         return await AddLinesAsync(text, caller.UserId!, _viewer.UserName ?? caller.UserId!, cancellationToken);
     }
 
-    public Task<Result<ListResultDto>> AddCuratorListAsync(string? text, CancellationToken cancellationToken = default) =>
-        AddLinesAsync(text, MusicRequest.Curator, MusicRequest.Curator, cancellationToken);
+    public Task<Result<ListResultDto>> AddListForAsync(
+        string? text, string userId, string userName, CancellationToken cancellationToken = default) =>
+        AddLinesAsync(text, userId, userName, cancellationToken);
 
     public async Task<Result<ScheduleDto>> ScheduleAsync(Caller caller, CancellationToken cancellationToken = default) =>
         MusicRights.CanRemove(caller)
@@ -107,6 +113,21 @@ public class MusicBatchService
         }
 
         await SetRunNowAsync(count, cancellationToken);
+
+        return Result<ScheduleDto>.Ok(await StatusAsync(cancellationToken));
+    }
+
+    public async Task<Result<ScheduleDto>> RunAllAsync(Caller caller, CancellationToken cancellationToken = default)
+    {
+        if (!MusicRights.CanRemove(caller))
+        {
+            return Result<ScheduleDto>.Forbidden();
+        }
+
+        var waiting = await _worker.QueuedByPriorityAsync(cancellationToken);
+        var count = waiting.GetValueOrDefault(MusicRequest.PriorityLists) + waiting.GetValueOrDefault(MusicRequest.PriorityNewReleases);
+
+        await _worker.SetRunNowAsync(count, count > 0 ? Now() + _rules.RunAllFor : null, Now(), cancellationToken);
 
         return Result<ScheduleDto>.Ok(await StatusAsync(cancellationToken));
     }
@@ -148,7 +169,9 @@ public class MusicBatchService
             _rules.NewReleasesEnabled,
             state.LastScanAt,
             state.LastScan,
-            _sources is not null && await _sources.DeezerWorksAsync(cancellationToken));
+            _sources is not null && await _sources.DeezerWorksAsync(cancellationToken),
+            _disk?.AvailableBytes() is { } free && free < _rules.MinFreeBytes,
+            _rules.MinFreeGigabytes);
     }
 
     private async Task<Result<ListResultDto>> AddLinesAsync(

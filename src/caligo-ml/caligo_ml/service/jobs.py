@@ -62,7 +62,9 @@ def library_titles(music_root):
             if isinstance(track, dict) and track.get("file"):
                 titles[f"mixtape/{metadata.parent.name}/{track['file']}"] = (
                     track.get("title"), album.get("albumArtist"), album.get("albumTitle"))
-    playlist = music_root / "music" / "playlist.json"
+    playlist = music_root / "music" / "playlist.original.json"
+    if not playlist.exists():
+        playlist = music_root / "music" / "playlist.json"
     try:
         entries = json.loads(playlist.read_text(encoding="utf-8")) if playlist.exists() else []
     except (OSError, ValueError):

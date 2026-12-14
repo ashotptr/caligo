@@ -58,7 +58,7 @@ RUN apt-get update \
 COPY --from=build /root/CaligoEngine /root/CaligoEngine
 COPY --from=pyenv /root/CaligoEngine/venv /root/CaligoEngine/venv
 COPY --chmod=755 deploy/caligo/entrypoint.sh /usr/local/bin/caligo-entrypoint
-COPY --chmod=755 deploy/caligo/cgi/radio_rotation /root/CaligoEngine/cgi_bin/radio_rotation
+COPY --chmod=755 deploy/caligo/cgi/radio_station /root/CaligoEngine/cgi_bin/radio_station
 COPY --chmod=755 deploy/caligo/cgi/music_admin /root/CaligoEngine/cgi_bin/music_admin
 COPY --chmod=755 deploy/caligo/cgi/licensed_fetch /root/CaligoEngine/cgi_bin/licensed_fetch
 COPY --chmod=755 deploy/caligo/cgi/album_fetch /root/CaligoEngine/cgi_bin/album_fetch

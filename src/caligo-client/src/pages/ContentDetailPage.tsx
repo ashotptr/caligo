@@ -8,10 +8,10 @@ import CommentsSection from '../components/CommentsSection';
 import DetailHeader from '../components/DetailHeader';
 import GenreFix from '../components/GenreFix';
 import MediaAdmin from '../components/MediaAdmin';
+import AddToStation from '../components/AddToStation';
 import MoreLikeThis from '../components/MoreLikeThis';
 import RadioQueueButton from '../components/RadioQueueButton';
 import ReviewsSection from '../components/ReviewsSection';
-import RotationButton from '../components/RotationButton';
 import SongLyrics from '../components/SongLyrics';
 import SongNoteBox from '../components/SongNoteBox';
 import SongSound from '../components/SongSound';
@@ -141,7 +141,7 @@ const ContentDetailPage = () => {
         </div>
       )}
 
-      {isAdmin && song?.audioUri && <RotationButton contentId={content.contentId} />}
+      {isAdmin && song?.audioUri && <AddToStation contentId={content.contentId} />}
 
       {content.kind === 'song' && (
         <AboutSong

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Caligo.Catalog.Application.Abstractions;
+using Caligo.Catalog.Application.Contents;
 using Caligo.Catalog.Application.Music;
 using Caligo.Catalog.Domain.Music;
 using Caligo.Catalog.Infrastructure.Persistence;
@@ -103,9 +104,8 @@ namespace Caligo.Catalog.Infrastructure.Music
                     WHERE request_id = (
                         SELECT request_id
                         FROM streamingservice.musicrequest
-                        WHERE priority <= {maxPriority}
-                          AND ((status = {MusicRequest.Queued} AND next_attempt_at <= {SqlValues.Timestamp(now)})
-                            OR (status = {MusicRequest.Fetching} AND (claimed_until IS NULL OR claimed_until < {SqlValues.Timestamp(now)})))
+                        WHERE (status = {MusicRequest.Queued} AND priority <= {maxPriority} AND next_attempt_at <= {SqlValues.Timestamp(now)})
+                           OR (status = {MusicRequest.Fetching} AND (claimed_until IS NULL OR claimed_until < {SqlValues.Timestamp(now)}))
                         ORDER BY priority, next_attempt_at, request_id
                         LIMIT 1
                         FOR UPDATE SKIP LOCKED)
@@ -233,6 +233,47 @@ namespace Caligo.Catalog.Infrastructure.Music
                     .SetProperty(r => r.DecidedAt, (DateTime?)now)
                     .SetProperty(r => r.RemovalId, r => removalId ?? r.RemovalId)
                     .SetProperty(r => r.UpdatedAt, now), cancellationToken);
+
+        public async Task<IReadOnlyList<AdderDto>> AddersAsync(CancellationToken cancellationToken = default)
+        {
+            var rows = await _db.MusicRequests.AsNoTracking()
+                .Where(r => r.Status == MusicRequest.Published && (r.AlbumId != null || r.SingleId != null))
+                .Select(r => new { r.RequestedBy, r.OwnerName, r.CreatedAt })
+                .ToListAsync(cancellationToken);
+
+            return rows
+                .GroupBy(r => r.RequestedBy, StringComparer.Ordinal)
+                .Select(group => new AdderDto(
+                    group.Key,
+                    group.Key == MusicRequest.Curator ? ReleaseAdded.CurationName : group.OrderByDescending(r => r.CreatedAt).First().OwnerName,
+                    group.Count()))
+                .OrderByDescending(adder => adder.Releases)
+                .ThenBy(adder => adder.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        public async Task<int> LinkPublishedAsync(string mixtapePrefix, CancellationToken cancellationToken = default)
+        {
+            var albums = await _db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE streamingservice.musicrequest r
+                SET album_id = a.album_id
+                FROM streamingservice.album a
+                WHERE r.status = {MusicRequest.Published} AND r.album_id IS NULL AND r.single_id IS NULL AND r.folder IS NOT NULL
+                  AND starts_with(a.cover_uri, {mixtapePrefix})
+                  AND split_part(substr(a.cover_uri, length({mixtapePrefix}) + 1), '/', 1) = r.folder
+                """, cancellationToken);
+
+            var singles = await _db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE streamingservice.musicrequest r
+                SET single_id = s.single_id
+                FROM streamingservice.single s
+                WHERE r.status = {MusicRequest.Published} AND r.album_id IS NULL AND r.single_id IS NULL AND r.folder IS NOT NULL
+                  AND starts_with(s.cover_uri, {mixtapePrefix})
+                  AND split_part(substr(s.cover_uri, length({mixtapePrefix}) + 1), '/', 1) = r.folder
+                """, cancellationToken);
+
+            return albums + singles;
+        }
 
         public async Task<IReadOnlyDictionary<string, MusicRequest>> LatestByFolderAsync(
             IReadOnlyCollection<string> folders, CancellationToken cancellationToken = default)

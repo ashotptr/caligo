@@ -2727,17 +2727,49 @@ span.lyric-line {
   color: var(--error);
 }
 
-.rotation-control {
+.station-control,
+.inline-form,
+.station-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+}
+
+.station-control {
   margin-top: 20px;
 }
 
-.rotation-control .ingest-status {
+.station-control .ingest-status {
   margin: 0;
   font-size: 12px;
+}
+
+.inline-form {
+  margin: 16px 0;
+}
+
+.station-list,
+.station-songs {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.station-list > li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.station-row .album-actions {
+  padding: 0;
+}
+
+.station-songs li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 0;
 }
 
 .collection-rename {

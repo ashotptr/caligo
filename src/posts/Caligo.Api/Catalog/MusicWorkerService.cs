@@ -10,14 +10,19 @@ public sealed class MusicWorkerService : BackgroundService
     private static readonly TimeSpan Idle = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan AfterError = TimeSpan.FromSeconds(30);
 
+    private static readonly TimeSpan Stagger = TimeSpan.FromSeconds(3);
+    public const int MaxWorkers = 4;
+
     private readonly IServiceScopeFactory _scopes;
     private readonly IOptions<CatalogOptions> _options;
+    private readonly MusicRules _rules;
     private readonly ILogger<MusicWorkerService> _logger;
 
-    public MusicWorkerService(IServiceScopeFactory scopes, IOptions<CatalogOptions> options, ILogger<MusicWorkerService> logger)
+    public MusicWorkerService(IServiceScopeFactory scopes, IOptions<CatalogOptions> options, MusicRules rules, ILogger<MusicWorkerService> logger)
     {
         _scopes = scopes;
         _options = options;
+        _rules = rules;
         _logger = logger;
     }
 
@@ -37,6 +42,22 @@ public sealed class MusicWorkerService : BackgroundService
             return;
         }
 
+        var workers = Math.Clamp(_rules.Workers, 1, MaxWorkers);
+
+        await Task.WhenAll(Enumerable.Range(0, workers).Select(index => LoopAsync(index, stoppingToken)));
+    }
+
+    private async Task LoopAsync(int index, CancellationToken stoppingToken)
+    {
+        try
+        {
+            await Task.Delay(Stagger * index, stoppingToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
         while (!stoppingToken.IsCancellationRequested)
         {
             var pause = Idle;
@@ -49,7 +70,7 @@ public sealed class MusicWorkerService : BackgroundService
                 {
                     pause = TimeSpan.Zero;
                 }
-                else
+                else if (index == 0)
                 {
                     await scope.ServiceProvider.GetRequiredService<NewReleaseScanner>().ScanIfDueAsync(stoppingToken);
                 }

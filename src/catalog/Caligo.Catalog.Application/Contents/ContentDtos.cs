@@ -102,7 +102,8 @@ public static class ReleaseKinds
 }
 
 public record ReleaseSummaryDto(
-    string Kind, int Id, string Title, DateOnly? ReleaseDate, string? CoverUri, List<string> Artists, int Songs);
+    string Kind, int Id, string Title, DateOnly? ReleaseDate, string? CoverUri, List<string> Artists, int Songs,
+    bool Curated = true, string? AddedBy = null);
 
 public record TrackDto(
     int ContentId, int SongId, string Title, float Duration, int? DiscNumber, int? TrackNumber, string? AudioUri, List<string> Artists,
@@ -127,7 +128,8 @@ public record AlbumDetailDto(
     string? CoverUri,
     List<NamedDto> Artists,
     List<TrackDto> Tracks,
-    List<string>? Genres = null);
+    List<string>? Genres = null,
+    string? AddedBy = null);
 
 public record SingleDetailDto(
     int SingleId,
@@ -135,7 +137,8 @@ public record SingleDetailDto(
     DateOnly? ReleaseDate,
     string? CoverUri,
     List<NamedDto> Artists,
-    List<TrackDto> Tracks);
+    List<TrackDto> Tracks,
+    string? AddedBy = null);
 
 public record CommentDto(int CommentId, int ContentId, string Author, string Comment, float? At = null);
 

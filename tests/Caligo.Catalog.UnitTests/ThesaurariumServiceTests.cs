@@ -19,7 +19,6 @@ public class ThesaurariumServiceTests
     private readonly Mock<ICatalogViewer> _viewer = new();
     private readonly Mock<ICaligoEngine> _engine = new();
     private readonly Mock<IMixtapeLookup> _mixtape = new();
-    private readonly Mock<IMusicSync> _sync = new();
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 10, 20, 12, 0, 0, TimeSpan.Zero));
 
     public ThesaurariumServiceTests()
@@ -35,7 +34,7 @@ public class ThesaurariumServiceTests
 
     private CollectionService Collections() => new(_store.Object, _viewer.Object, _time);
 
-    private CaligoService Caligo() => new(_engine.Object, _viewer.Object, _mixtape.Object, _sync.Object);
+    private CaligoService Caligo() => new(_engine.Object, _viewer.Object, _mixtape.Object);
 
     private static HiddenMusic Hiding(params int[] contentIds) =>
         new(contentIds, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
@@ -239,18 +238,6 @@ public class ThesaurariumServiceTests
         _engine.Verify(e => e.QueueToRadioAsync(It.IsAny<RadioQueueRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    [Fact]
-    public async Task APrivateAlbumOfSomeoneElse_StaysOutOfTheRotation()
-    {
-        _viewer.Setup(v => v.PublicHiddenAsync(It.IsAny<CancellationToken>()))
-               .ReturnsAsync(new HiddenMusic(Array.Empty<int>(), Array.Empty<int>(), new[] { 3 }, Array.Empty<int>()));
-        _mixtape.Setup(m => m.AlbumFolderAsync(3, It.IsAny<CancellationToken>())).ReturnsAsync("private-album");
-
-        var result = await Caligo().RotationAsync(new RotationCommand(3, null, null), Admin);
-
-        Assert.Equal(ResultStatus.NotFound, result.Status);
-    }
-
     [Theory]
     [InlineData(null, 0)]
     [InlineData("100", 100)]
@@ -260,7 +247,7 @@ public class ThesaurariumServiceTests
     {
         var catalog = new Mock<ICatalogReader>();
 
-        catalog.Setup(c => c.GetReleasesAsync(null, 4, null, offset, CatalogService.MaxPageSize, It.IsAny<CancellationToken>()))
+        catalog.Setup(c => c.GetReleasesAsync(null, 4, null, offset, CatalogService.MaxPageSize, null, null, It.IsAny<CancellationToken>()))
                .ReturnsAsync(new PagedResult<ReleaseSummaryDto>());
 
         await new CatalogService(catalog.Object).GetReleasesAsync("  ", 4, null, cursor, 1000);
@@ -277,39 +264,12 @@ public class ThesaurariumServiceTests
     {
         var catalog = new Mock<ICatalogReader>();
 
-        catalog.Setup(c => c.GetReleasesAsync(null, null, expected, 0, 10, It.IsAny<CancellationToken>()))
+        catalog.Setup(c => c.GetReleasesAsync(null, null, expected, 0, 10, null, null, It.IsAny<CancellationToken>()))
                .ReturnsAsync(new PagedResult<ReleaseSummaryDto>());
 
         await new CatalogService(catalog.Object).GetReleasesAsync(null, null, genre, null, 10);
 
         catalog.VerifyAll();
-    }
-
-    [Fact]
-    public async Task OnlyAdmins_ChangeTheRadioRotation()
-    {
-        var result = await Caligo().RotationAsync(new RotationCommand(3, null, null), Reader);
-
-        Assert.Equal(ResultStatus.Forbidden, result.Status);
-    }
-
-    [Fact]
-    public async Task AnAlbum_JoinsTheRotationWholeThroughItsFolder()
-    {
-        _mixtape.Setup(m => m.AlbumFolderAsync(3, It.IsAny<CancellationToken>())).ReturnsAsync("arctic-monkeys-am");
-        _engine.Setup(e => e.AddToRotationAsync(new RotationRequest("arctic-monkeys-am", null, null, null, null), It.IsAny<CancellationToken>()))
-               .Returns(Lines("SUCCESS. The radio reloads its rotation."));
-
-        var result = await Caligo().RotationAsync(new RotationCommand(3, null, null), Admin);
-        var lines = new List<string>();
-
-        await foreach (var line in result.Value!)
-        {
-            lines.Add(line);
-        }
-
-        Assert.Single(lines);
-        _sync.Verify(s => s.Request(), Times.Once);
     }
 
     [Fact]
@@ -319,15 +279,5 @@ public class ThesaurariumServiceTests
 
         Assert.Equal(ResultStatus.Unavailable, (await Caligo().QueueAsync(new QueueTrackCommand(1), Reader)).Status);
         Assert.Equal(ResultStatus.Unavailable, (await Caligo().AskAsync(new AskCommand("x", null), Reader)).Status);
-    }
-
-    private static async IAsyncEnumerable<string> Lines(params string[] lines)
-    {
-        foreach (var line in lines)
-        {
-            await Task.Yield();
-
-            yield return line;
-        }
     }
 }

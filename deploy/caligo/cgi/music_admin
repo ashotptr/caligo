@@ -9,7 +9,10 @@ import tempfile
 MIXTAPE = "public_html/mixtape"
 MUSIC = "public_html/music"
 PLAYLIST = os.path.join(MUSIC, "playlist.json")
+ORIGINAL = os.path.join(MUSIC, "playlist.original.json")
 REMOVED = os.environ.get("CALIGO_REMOVED", "/caligo-state/removed")
+SEPARATOR = ",\u00a0"
+MAX_ARTISTS = 10
 
 
 def chunk(text):
@@ -95,8 +98,9 @@ def album_facts(metadata):
     return str(metadata.get("albumArtist") or ""), str(metadata.get("albumTitle") or ""), titles
 
 
-def radio_matches(entries, metadata):
+def radio_matches(entries, metadata, folder=None):
     artist, album, titles = album_facts(metadata)
+    copied = f"mixtape/{folder}/" if folder else None
     names, triples = set(), set()
     for title in titles:
         for spelled_artist in spellings(artist):
@@ -105,12 +109,26 @@ def radio_matches(entries, metadata):
                     names.add(radio_name(spelled_artist, spelled_album, spelled_title))
                     triples.add((spelled_artist, spelled_album, spelled_title))
     return [entry for entry in entries if isinstance(entry, dict) and (
-        entry.get("file") in names or (entry.get("artist"), entry.get("album"), entry.get("title")) in triples)]
+        entry.get("file") in names or (entry.get("artist"), entry.get("album"), entry.get("title")) in triples
+        or (copied is not None and str(entry.get("source") or "").startswith(copied)))]
 
 
-def playlist_entries():
-    entries = read_json(PLAYLIST)
+def playlist_entries(path=PLAYLIST):
+    entries = read_json(path)
     return entries if isinstance(entries, list) else []
+
+
+def radio_lists():
+    return [path for path in (PLAYLIST, ORIGINAL) if os.path.isfile(path)]
+
+
+def radio_file(name):
+    if safe(name):
+        return os.path.join(MUSIC, name)
+    parts = name.split("/") if isinstance(name, str) else []
+    if len(parts) == 3 and parts[0] == "station" and safe(parts[1]) and safe(parts[2]):
+        return os.path.join(MUSIC, *parts)
+    return None
 
 
 def folder_files(path):
@@ -129,12 +147,12 @@ def preview(folder):
     path = os.path.join(MIXTAPE, folder)
     metadata = read_json(os.path.join(path, "metadata.json"))
     files, size = folder_files(path)
-    matched = radio_matches(playlist_entries(), metadata)
+    matched = [entry for list_path in radio_lists() for entry in radio_matches(playlist_entries(list_path), metadata, folder)]
     say("RESULT " + json.dumps({
         "exists": os.path.isdir(path),
         "files": files,
         "bytes": size,
-        "radio": [entry.get("title") for entry in matched],
+        "radio": list(dict.fromkeys(entry.get("title") for entry in matched)),
         "metadata": metadata if isinstance(metadata, dict) else None}, ensure_ascii=False))
 
 
@@ -167,21 +185,28 @@ def remove(folder, removal):
         say(f"> Deleted the album folder ({files} files).")
     else:
         say("> The album folder was already gone.")
-    entries = playlist_entries()
-    matched = radio_matches(entries, metadata)
-    if matched:
+    taken, still_used, on_air = [], set(), False
+    for list_path in radio_lists():
+        entries = playlist_entries(list_path)
+        matched = radio_matches(entries, metadata, folder)
         keep = [entry for entry in entries if entry not in matched]
-        write_json(PLAYLIST, keep, 4)
-        still_used = {entry.get("file") for entry in keep if isinstance(entry, dict)}
-        for entry in matched:
-            name = entry.get("file")
-            if safe(name) and name not in still_used:
+        if matched:
+            write_json(list_path, keep, 4)
+            taken.extend(matched)
+            on_air = on_air or list_path == PLAYLIST
+        still_used |= {entry.get("file") for entry in keep if isinstance(entry, dict)}
+    if taken:
+        gone = {entry.get("file") for entry in taken}
+        for name in gone - still_used:
+            path = radio_file(name)
+            if path is not None:
                 try:
-                    os.remove(os.path.join(MUSIC, name))
+                    os.remove(path)
                 except FileNotFoundError:
                     pass
-        restart_radio()
-        say(f"> Took {len(matched)} songs off the radio rotation.")
+        if on_air:
+            restart_radio()
+        say(f"> Took {len(gone)} songs off the radio rotation.")
     say(f"SUCCESS. Removed {folder}.")
 
 
@@ -197,6 +222,47 @@ def publish(folder):
     del metadata["owners"]
     write_json(path, metadata, 4)
     say(f"SUCCESS. Published {folder}.")
+
+
+def credit_names(artists):
+    names = []
+    for name in artists if isinstance(artists, list) else []:
+        name = name.strip() if isinstance(name, str) else ""
+        if name and SEPARATOR not in name and len(name) <= 100 and name.lower() not in [n.lower() for n in names]:
+            names.append(name)
+    return names
+
+
+def credit(folder, artists):
+    names = credit_names(artists)
+    if not names or len(names) > MAX_ARTISTS:
+        say(f"ERROR: send between 1 and {MAX_ARTISTS} artist names.")
+        return
+    path = os.path.join(MIXTAPE, folder, "metadata.json")
+    metadata = read_json(path)
+    if not isinstance(metadata, dict):
+        say("ERROR: the album has no readable metadata.json.")
+        return
+    previous = str(metadata.get("albumArtist") or "")
+    joined = SEPARATOR.join(names)
+    lists = [(list_path, playlist_entries(list_path)) for list_path in radio_lists()]
+    matches = [(list_path, entries, radio_matches(entries, metadata, folder)) for list_path, entries in lists]
+    metadata["albumArtist"] = joined
+    for track in metadata.get("tracks") or []:
+        if isinstance(track, dict) and track.get("artist") in spellings(previous):
+            track["artist"] = joined
+    write_json(path, metadata, 4)
+    changed = set()
+    for list_path, entries, matched in matches:
+        if matched:
+            for entry in matched:
+                entry["artist"] = names[0] if entry.get("source") else joined
+                changed.add(entry.get("file"))
+            write_json(list_path, entries, 4)
+    if changed:
+        say(f"> Changed the artist on {len(changed)} radio songs.")
+    say(f"CREDIT {joined}")
+    say(f"SUCCESS. {folder} is credited to {', '.join(names)}.")
 
 
 def main():
@@ -217,6 +283,7 @@ def main():
     action = request.get("action")
     folder = request.get("folder")
     removal = request.get("id")
+    artists = request.get("artists")
 
     try:
         if not safe(folder):
@@ -225,6 +292,8 @@ def main():
             preview(folder)
         elif action == "publish":
             publish(folder)
+        elif action == "credit":
+            credit(folder, artists)
         elif action == "remove" and type(removal) is int and removal > 0:
             remove(folder, removal)
         else:

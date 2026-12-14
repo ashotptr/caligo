@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Caligo.Catalog.Application.Abstractions;
+using Caligo.Catalog.Application.Contents;
 using Caligo.Catalog.Application.Engine;
 using Caligo.Catalog.Domain.Music;
 using Caligo.SharedKernel;
@@ -39,9 +40,12 @@ public record PendingMusicDto(
     int? SingleId,
     string? CoverUri,
     int? RequestId,
-    DateTime? RequestedAt);
+    DateTime? RequestedAt,
+    bool GenericArtist = false);
 
 public record PublishedDto(string Folder, int Requests);
+
+public record AdderDto(string Id, string Name, int Releases);
 
 public record MusicRequestCount(string Status, int Count);
 
@@ -103,7 +107,7 @@ public class MusicRequestService
         request.Query,
         request.Title,
         request.Artist,
-        request.OwnerName,
+        request.RequestedBy == MusicRequest.Curator ? ReleaseAdded.CurationName : request.OwnerName,
         request.Status,
         StatusText(request),
         request.Progress,
@@ -222,6 +226,11 @@ public class MusicRequestService
             : Result.Conflict("Only a request that is still waiting can be cancelled.");
     }
 
+    public async Task<Result<IReadOnlyList<AdderDto>>> AddersAsync(Caller caller, CancellationToken cancellationToken = default) =>
+        MusicRights.CanRemove(caller)
+            ? Result<IReadOnlyList<AdderDto>>.Ok(await _requests.AddersAsync(cancellationToken))
+            : Result<IReadOnlyList<AdderDto>>.Forbidden();
+
     public async Task<Result<IReadOnlyList<PendingMusicDto>>> PendingAsync(Caller caller, CancellationToken cancellationToken = default)
     {
         if (!MusicRights.CanRemove(caller))
@@ -247,7 +256,8 @@ public class MusicRequestService
                     folder.SingleId,
                     folder.CoverUri,
                     request?.RequestId,
-                    request?.CreatedAt);
+                    request?.CreatedAt,
+                    MusicArtists.Split(folder.Artist).Any(MusicArtists.IsGeneric));
             })
             .OrderByDescending(item => item.RequestedAt ?? DateTime.MinValue)
             .ThenBy(item => item.Folder, StringComparer.Ordinal)

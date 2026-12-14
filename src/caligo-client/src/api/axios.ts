@@ -16,6 +16,12 @@ export const LOGOUT = '/api/account/logout';
 
 let refreshing: Promise<string | null> | null = null;
 
+let renewed: ((accessToken: string) => void) | null = null;
+
+export const onTokensRenewed = (listener: ((accessToken: string) => void) | null) => {
+  renewed = listener;
+};
+
 const refreshTokens = async (): Promise<string | null> => {
   const accessToken = localStorage.getItem('accessToken');
   const refreshToken = localStorage.getItem('refreshToken');
@@ -28,6 +34,7 @@ const refreshTokens = async (): Promise<string | null> => {
 
   localStorage.setItem('accessToken', response.data.accessToken);
   localStorage.setItem('refreshToken', response.data.refreshToken);
+  renewed?.(response.data.accessToken);
   return response.data.accessToken as string;
 };
 

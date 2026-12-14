@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Caligo.Catalog.Application.Abstractions;
 using Caligo.Catalog.Application.Engine;
+using Caligo.Catalog.Application.Music;
 
 namespace Caligo.Catalog.Infrastructure.Engine
 {
@@ -14,6 +15,7 @@ namespace Caligo.Catalog.Infrastructure.Engine
         private static readonly TimeSpan QueueTime = TimeSpan.FromMinutes(2);
         private static readonly TimeSpan AskTime = TimeSpan.FromMinutes(3);
         private static readonly TimeSpan StreamTime = TimeSpan.FromMinutes(30);
+        private static readonly TimeSpan PerTrack = TimeSpan.FromMinutes(1);
 
         private readonly HttpClient _http;
         private readonly string _mixtapePrefix;
@@ -140,23 +142,30 @@ namespace Caligo.Catalog.Infrastructure.Engine
             }
         }
 
-        public IAsyncEnumerable<string> AddToRotationAsync(RotationRequest request, CancellationToken cancellationToken = default) =>
+        public IAsyncEnumerable<string> RadioStationAsync(RadioStationRequest request, CancellationToken cancellationToken = default) =>
             LinesAsync(
-                "cgi_bin/radio_rotation",
+                "cgi_bin/radio_station",
                 Json(new
                 {
-                    folder = request.Folder,
-                    file = request.File,
-                    artist = request.Artist,
-                    album = request.Album,
-                    title = request.Title
+                    action = request.Action,
+                    id = request.Id,
+                    name = request.Name,
+                    tracks = request.Tracks.Select(track => new
+                    {
+                        source = track.Source,
+                        folder = track.Folder,
+                        file = track.File,
+                        artist = track.Artist,
+                        album = track.Album,
+                        title = track.Title
+                    })
                 }),
                 cancellationToken);
 
         public IAsyncEnumerable<string> MusicAdminAsync(MusicAdminRequest request, CancellationToken cancellationToken = default) =>
             LinesAsync(
                 "cgi_bin/music_admin",
-                Json(new { action = request.Action, folder = request.Folder, id = request.Id }),
+                Json(new { action = request.Action, folder = request.Folder, id = request.Id, artists = request.Artists }),
                 cancellationToken);
 
         public IAsyncEnumerable<string> LicensedFetchAsync(string request, CancellationToken cancellationToken = default) =>
@@ -230,15 +239,25 @@ namespace Caligo.Catalog.Infrastructure.Engine
 
                 await using var stream = await response.Content.ReadAsStreamAsync(limit.Token);
                 using var reader = new StreamReader(stream, Encoding.UTF8);
+                var started = Environment.TickCount64;
+                var allowed = StreamTime;
 
                 while (await reader.ReadLineAsync(limit.Token) is { } line)
                 {
                     var trimmed = line.Trim();
 
-                    if (trimmed.Length > 0)
+                    if (trimmed.Length == 0)
                     {
-                        yield return trimmed;
+                        continue;
                     }
+
+                    if (DownloadTime(trimmed) is { } needed && needed > allowed)
+                    {
+                        allowed = needed;
+                        limit.CancelAfter(allowed - TimeSpan.FromMilliseconds(Environment.TickCount64 - started));
+                    }
+
+                    yield return trimmed;
                 }
             }
         }
@@ -257,6 +276,9 @@ namespace Caligo.Catalog.Infrastructure.Engine
             element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
                 ? value.GetString()
                 : null;
+
+        public static TimeSpan? DownloadTime(string line) =>
+            EngineOutcome.Progress(line).Expected is { } tracks && tracks > 0 ? PerTrack * tracks : null;
 
         private static CancellationTokenSource Limit(TimeSpan time, CancellationToken cancellationToken)
         {

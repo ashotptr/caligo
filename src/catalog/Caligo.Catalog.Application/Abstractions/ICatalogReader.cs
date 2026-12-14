@@ -32,8 +32,8 @@ public interface ICatalogReader
 
     Task<ActorDetailDto?> GetActorAsync(int actorId, CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<ArtistSummaryDto>> GetArtistsAsync(
-        string? search, int limit, CancellationToken cancellationToken = default);
+    Task<PagedResult<ArtistSummaryDto>> GetArtistsAsync(
+        string? search, int offset, int limit, CancellationToken cancellationToken = default);
 
     Task<ArtistDetailDto?> GetArtistAsync(int artistId, CancellationToken cancellationToken = default);
 
@@ -43,7 +43,8 @@ public interface ICatalogReader
     Task<AlbumDetailDto?> GetAlbumAsync(int albumId, CancellationToken cancellationToken = default);
 
     Task<PagedResult<ReleaseSummaryDto>> GetReleasesAsync(
-        string? search, int? artistId, string? genre, int offset, int limit, CancellationToken cancellationToken = default);
+        string? search, int? artistId, string? genre, int offset, int limit, string? added, string? addedBy,
+        CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<NamedDto>> GetReleaseArtistsAsync(CancellationToken cancellationToken = default);
 

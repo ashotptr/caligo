@@ -18,6 +18,8 @@ public class MusicRules
 
     public TimeSpan RunNowFor { get; set; } = TimeSpan.FromHours(6);
 
+    public TimeSpan RunAllFor { get; set; } = TimeSpan.FromHours(24);
+
     public int MaxRunNow { get; set; } = 200;
 
     public bool NewReleasesEnabled { get; set; }
@@ -25,6 +27,12 @@ public class MusicRules
     public int NewReleasesPerScan { get; set; } = 5;
 
     public string SpotifyMarket { get; set; } = "US";
+
+    public int MinFreeGigabytes { get; set; } = 10;
+
+    public int Workers { get; set; } = 2;
+
+    public long MinFreeBytes => Math.Max(0, MinFreeGigabytes) * 1024L * 1024 * 1024;
 
     public TimeZoneInfo Zone()
     {

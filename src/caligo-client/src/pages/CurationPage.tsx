@@ -21,6 +21,7 @@ import { formatDay } from '../catalog';
 import AddListTab from '../components/curation/AddListTab';
 import ArtistsTab from '../components/curation/ArtistsTab';
 import FreeMusicTab from '../components/curation/FreeMusicTab';
+import RadioTab from '../components/curation/RadioTab';
 import ScheduleTab from '../components/curation/ScheduleTab';
 import SuggestedTab from '../components/curation/SuggestedTab';
 import IngestPanel from '../components/IngestPanel';
@@ -206,6 +207,11 @@ const PendingItem = ({ item }: { item: PendingMusic }) => {
           {item.tracks} song{item.tracks === 1 ? '' : 's'} · asked for by {item.owners.join(', ')}
           {item.requestedAt ? ` · ${formatDay(item.requestedAt)}` : ''}
         </p>
+        {item.genericArtist && (
+          <p className="hint">
+            {`"${item.artist}" doesn't look like a real artist. Set the real artists on its page before you publish it.`}
+          </p>
+        )}
         <div className="album-actions">
           <button type="button" disabled={publishing || rejecting} onClick={approve}>Publish</button>
           <button type="button" className="btn-secondary" disabled={!release || publishing || rejecting} onClick={() => setRejectingOpen(open => !open)}>
@@ -334,7 +340,8 @@ const TABS = [
   { key: 'pending', label: 'Pending', admin: true, needs: null },
   { key: 'removed', label: 'Removed', admin: true, needs: null },
   { key: 'schedule', label: 'Schedule', admin: true, needs: 'lookup' },
-  { key: 'artists', label: 'Artists', admin: true, needs: 'lookup' }
+  { key: 'artists', label: 'Artists', admin: true, needs: 'lookup' },
+  { key: 'radio', label: 'Radio', admin: true, needs: null }
 ] as const;
 
 type Tab = (typeof TABS)[number]['key'];
@@ -376,6 +383,7 @@ const CurationPage = () => {
       {tab === 'removed' && <RemovedList />}
       {tab === 'schedule' && <ScheduleTab />}
       {tab === 'artists' && <ArtistsTab />}
+      {tab === 'radio' && <RadioTab />}
     </div>
   );
 };

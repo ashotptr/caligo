@@ -72,6 +72,60 @@ class MusicAdminTests(unittest.TestCase):
         wrapper.detach()
         return lines(output)
 
+    def test_credit_sets_the_real_artists_on_disk_and_on_the_radio(self):
+        said = self.run_action(admin.credit, "band-record", [" Lady Gaga ", "Bradley Cooper", "lady gaga", ""])
+
+        joined = "Lady Gaga" + admin.SEPARATOR + "Bradley Cooper"
+        self.assertIn("CREDIT " + joined, said)
+        metadata = json.loads((self.album / "metadata.json").read_text(encoding="utf-8"))
+        self.assertEqual(metadata["albumArtist"], joined)
+        entries = json.loads((self.music / "playlist.json").read_text(encoding="utf-8"))
+        self.assertEqual([entry["artist"] for entry in entries], [joined, joined, "Other"])
+        self.assertEqual(sorted(path.name for path in self.music.iterdir()),
+                         sorted([entry["file"] for entry in self.entries] + ["playlist.json"]))
+
+    def test_credit_refuses_an_empty_list_and_changes_nothing(self):
+        said = self.run_action(admin.credit, "band-record", ["  "])
+
+        self.assertTrue(any(line.startswith("ERROR") for line in said))
+        metadata = json.loads((self.album / "metadata.json").read_text(encoding="utf-8"))
+        self.assertEqual(metadata["albumArtist"], "Band")
+
+    def put_station_on_air(self):
+        (self.music / "playlist.original.json").write_text(json.dumps(self.entries), encoding="utf-8")
+        copies = self.music / "station" / "3-20261210"
+        copies.mkdir(parents=True)
+        (copies / "a1.mp3").write_bytes(b"mp3")
+        station = [
+            {"file": "station/3-20261210/a1.mp3", "artist": "Band", "album": "Record", "title": "One",
+             "source": "mixtape/band-record/one.mp3"},
+            {"file": "keep.mp3", "artist": "Other", "album": "Else", "title": "Stay"}]
+        (self.music / "playlist.json").write_text(json.dumps(station), encoding="utf-8")
+        return copies
+
+    def test_remove_clears_the_station_on_air_and_the_original_list(self):
+        copies = self.put_station_on_air()
+
+        output = self.run_action(admin.remove, "band-record", 7)
+
+        self.assertIn("> Took 3 songs off the radio rotation.", output)
+        self.assertEqual([entry["file"] for entry in json.loads((self.music / "playlist.json").read_text(encoding="utf-8"))],
+                         ["keep.mp3"])
+        self.assertEqual(json.loads((self.music / "playlist.original.json").read_text(encoding="utf-8")), self.entries[2:])
+        self.assertEqual(list(copies.iterdir()), [])
+        self.assertTrue((self.music / "keep.mp3").exists())
+
+    def test_credit_reaches_the_station_on_air_and_the_original_list(self):
+        self.put_station_on_air()
+
+        self.run_action(admin.credit, "band-record", ["Lady Gaga", "Bradley Cooper"])
+
+        joined = "Lady Gaga" + admin.SEPARATOR + "Bradley Cooper"
+        original = json.loads((self.music / "playlist.original.json").read_text(encoding="utf-8"))
+        on_air = json.loads((self.music / "playlist.json").read_text(encoding="utf-8"))
+        self.assertEqual([entry["artist"] for entry in original], [joined, joined, "Other"])
+        self.assertEqual([entry["artist"] for entry in on_air], ["Lady Gaga", "Other"])
+
     def test_radio_names_match_add_to_radio(self):
         self.assertEqual(admin.radio_name("Arctic Monkeys", "AM", "No. 1 Party Anthem"), "4a7f2072074f0258.mp3")
 

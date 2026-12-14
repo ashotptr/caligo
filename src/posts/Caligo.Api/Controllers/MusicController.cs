@@ -74,6 +74,18 @@ public class MusicController : ApiControllerBase
     public async Task<IActionResult> UnmarkAnime(int id, [FromServices] AlbumGenreService genres, CancellationToken cancellationToken) =>
         Respond(await genres.SetAnimeAsync(id, false, CurrentCaller(), cancellationToken));
 
+    [HttpPut("albums/{id:int}/artists")]
+    [Authorize(Policy = MusicPolicies.ApproveMusic)]
+    public async Task<IActionResult> SetAlbumArtists(
+        int id, SetArtistsRequest request, [FromServices] MusicCreditService credits, CancellationToken cancellationToken) =>
+        Respond(await credits.SetAsync(MusicCreditService.Album, id, request.Artists, CurrentCaller(), cancellationToken));
+
+    [HttpPut("singles/{id:int}/artists")]
+    [Authorize(Policy = MusicPolicies.ApproveMusic)]
+    public async Task<IActionResult> SetSingleArtists(
+        int id, SetArtistsRequest request, [FromServices] MusicCreditService credits, CancellationToken cancellationToken) =>
+        Respond(await credits.SetAsync(MusicCreditService.Single, id, request.Artists, CurrentCaller(), cancellationToken));
+
     [HttpPost("artists/scan")]
     [Authorize(Policy = MusicPolicies.ApproveMusic)]
     public async Task<IActionResult> Scan(CancellationToken cancellationToken) =>
@@ -128,6 +140,11 @@ public class MusicController : ApiControllerBase
     public async Task<IActionResult> RunNow(RunNowRequest request, CancellationToken cancellationToken) =>
         Respond(await _batch.RunNowAsync(request.Count, CurrentCaller(), cancellationToken));
 
+    [HttpPost("schedule/run-all")]
+    [Authorize(Policy = MusicPolicies.ApproveMusic)]
+    public async Task<IActionResult> RunAll(CancellationToken cancellationToken) =>
+        Respond(await _batch.RunAllAsync(CurrentCaller(), cancellationToken));
+
     [HttpPost("requests")]
     [Authorize(Policy = MusicPolicies.AddMusic)]
     [RecordActivity(ActivityKinds.MusicRequest)]
@@ -167,6 +184,11 @@ public class MusicController : ApiControllerBase
     [Authorize(Policy = MusicPolicies.AddMusic)]
     public async Task<IActionResult> Cancel(int id, CancellationToken cancellationToken) =>
         Respond(await _requests.CancelAsync(id, CurrentCaller(), cancellationToken));
+
+    [HttpGet("adders")]
+    [Authorize(Policy = MusicPolicies.ApproveMusic)]
+    public async Task<IActionResult> Adders(CancellationToken cancellationToken) =>
+        Respond(await _requests.AddersAsync(CurrentCaller(), cancellationToken));
 
     [HttpGet("pending")]
     [Authorize(Policy = MusicPolicies.ApproveMusic)]

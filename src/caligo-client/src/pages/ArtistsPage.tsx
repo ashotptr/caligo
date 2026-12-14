@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router-dom';
-import { useGetArtistsQuery } from '../api/catalogApi';
+import { useGetArtistsInfiniteQuery } from '../api/catalogApi';
 import { catalogError } from '../catalog';
 import CoverCard from '../components/CoverCard';
 import ThesaurariumNav from '../components/ThesaurariumNav';
@@ -9,8 +9,9 @@ const ArtistsPage = () => {
   const [params] = useSearchParams();
   const activeQuery = params.get('query') ?? '';
 
-  const { currentData: found, error: loadError, isFetching } = useGetArtistsQuery(activeQuery);
-  const artists = found ?? [];
+  const list = useGetArtistsInfiniteQuery(activeQuery);
+  const { currentData: found, error: loadError, isFetching } = list;
+  const artists = found?.pages.flatMap(page => page.items) ?? [];
   const loading = isFetching && !found;
   const error = loadError ? catalogError(loadError, 'Could not load the artists.') : null;
 
@@ -42,6 +43,14 @@ const ArtistsPage = () => {
             </li>
           ))}
         </ul>
+      )}
+
+      {!loading && list.hasNextPage && (
+        <div className="load-more">
+          <button type="button" onClick={() => void list.fetchNextPage()} disabled={list.isFetchingNextPage}>
+            {list.isFetchingNextPage ? 'Loading…' : 'Load more'}
+          </button>
+        </div>
       )}
     </div>
   );

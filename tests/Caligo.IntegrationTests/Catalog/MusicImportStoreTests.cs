@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Testcontainers.PostgreSql;
 using Caligo.Catalog.Application.Music;
+using Caligo.Catalog.Domain.Music;
 using Caligo.Catalog.Domain.Users;
 using Caligo.Catalog.Infrastructure;
 using Caligo.Catalog.Infrastructure.Music;
@@ -74,6 +75,115 @@ public class MusicImportStoreTests : IAsyncLifetime
 
         Assert.Equal(new[] { LongTitle }, await SongTitlesAsync(db));
         Assert.Equal(LongTitle, await db.Albums.Select(a => a.Title).SingleAsync());
+    }
+
+    [Fact]
+    public async Task JoinedArtists_AreLinkedOneByOne()
+    {
+        await ImportAsync(new LibraryRelease(
+            "Nothing but the Beat", $"David Guetta{MusicArtists.Separator}Sia", "/mixtape/guetta/cover.png", false,
+            new[]
+            {
+                new LibraryTrack("/mixtape/guetta/titanium.mp3", "Titanium (feat. Sia)", "David Guetta", 4f,
+                    new DateOnly(2011, 8, 26), new DateOnly(2026, 12, 10), 1, null, Array.Empty<string>())
+            }));
+
+        await using var db = Context();
+
+        Assert.Equal(new[] { "David Guetta", "Sia" }, await db.Artists.OrderBy(a => a.Name).Select(a => a.Name).ToListAsync());
+        Assert.Equal(2, await db.AlbumArtists.CountAsync());
+        Assert.Equal(2, await db.SongArtists.CountAsync(link => link.Role == SongArtist.PrimaryRole));
+        Assert.Equal(0, await db.SongArtists.CountAsync(link => link.Role == SongArtist.FeaturedRole));
+    }
+
+    [Fact]
+    public async Task AFeaturedNameThatIsAnArtist_IsLinkedAsFeatured()
+    {
+        await ImportAsync(Release("Hot Space", "Cool Cat"));
+        await ImportAsync(new LibraryRelease(
+            "Singles", "Queen", "/mixtape/queen/cover.png", false,
+            new[]
+            {
+                new LibraryTrack("/mixtape/queen/pressure.mp3", "Under Pressure (feat. Band)", "Queen", 4f,
+                    new DateOnly(1981, 10, 26), new DateOnly(2026, 12, 10), 1, null, Array.Empty<string>())
+            }));
+
+        await using var db = Context();
+
+        var featured = await (
+            from link in db.SongArtists
+            join a in db.Artists on link.ArtistId equals a.ArtistId
+            where link.Role == SongArtist.FeaturedRole
+            select a.Name).ToListAsync();
+
+        Assert.Equal(new[] { "Band" }, featured);
+    }
+
+    [Fact]
+    public async Task AnAlbumWhoseArtistsWereSetByHand_IsStillFoundByItsFolder()
+    {
+        var release = Release("A Star Is Born", "Shallow") with { Artist = "Cast" };
+
+        await ImportAsync(release);
+
+        await using (var db = Context())
+        {
+            var album = await db.Albums.SingleAsync();
+            var gaga = new Artist { Name = "Lady Gaga" };
+
+            db.Artists.Add(gaga);
+            await db.SaveChangesAsync();
+
+            db.AlbumArtists.RemoveRange(await db.AlbumArtists.ToListAsync());
+            db.AlbumArtists.Add(new AlbumArtist { AlbumId = album.AlbumId, ArtistId = gaga.ArtistId });
+            await db.SaveChangesAsync();
+        }
+
+        await ImportAsync(release);
+
+        await using var check = Context();
+
+        Assert.Equal(1, await check.Albums.CountAsync());
+        Assert.Equal(1, await check.Songs.CountAsync());
+    }
+
+    [Fact]
+    public async Task ArtistsSetByHand_ReplaceTheCreditOnTheAlbumAndItsSongs()
+    {
+        await ImportAsync(Release("A Star Is Born", "Shallow") with { Artist = "Cast" });
+
+        int albumId;
+
+        await using (var db = Context())
+        {
+            albumId = await db.Albums.Select(a => a.AlbumId).SingleAsync();
+
+            var store = new ReleaseCreditStore(db, Options.Create(_options));
+            var found = await store.FindAsync("album", albumId);
+
+            Assert.Equal("band-long", found!.Folder);
+            Assert.Equal(new[] { "Cast" }, found.Artists);
+
+            await store.SetAsync("album", albumId, new[] { "Lady Gaga", "Bradley Cooper" });
+        }
+
+        await using var check = Context();
+
+        var credited = await (
+            from link in check.AlbumArtists
+            join a in check.Artists on link.ArtistId equals a.ArtistId
+            where link.AlbumId == albumId
+            orderby a.Name
+            select a.Name).ToListAsync();
+        var sung = await (
+            from link in check.SongArtists
+            join a in check.Artists on link.ArtistId equals a.ArtistId
+            orderby a.Name
+            select a.Name).ToListAsync();
+
+        Assert.Equal(new[] { "Bradley Cooper", "Lady Gaga" }, credited);
+        Assert.Equal(new[] { "Bradley Cooper", "Lady Gaga" }, sung);
+        Assert.False(await check.Artists.AnyAsync(a => a.Name == "Cast"));
     }
 
     [Fact]

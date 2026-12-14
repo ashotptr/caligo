@@ -85,6 +85,12 @@ export interface MusicRequest {
   updatedAt: string;
 }
 
+export interface Adder {
+  id: string;
+  name: string;
+  releases: number;
+}
+
 export interface PendingMusic {
   folder: string;
   title: string;
@@ -96,6 +102,7 @@ export interface PendingMusic {
   coverUri: string | null;
   requestId: number | null;
   requestedAt: string | null;
+  genericArtist?: boolean;
 }
 
 export interface ListLine {
@@ -132,6 +139,8 @@ export interface Schedule {
   newReleasesEnabled: boolean;
   lastScanAt: string | null;
   lastScan: string | null;
+  lowDisk?: boolean;
+  minFreeGigabytes?: number;
 }
 
 export interface MusicSources {
@@ -273,6 +282,11 @@ export const musicApi = caligoApi.injectEndpoints({
       invalidatesTags: ['Schedule']
     }),
 
+    runAll: build.mutation<Schedule, void>({
+      query: () => ({ url: '/api/music/schedule/run-all', method: 'POST' }),
+      invalidatesTags: ['Schedule']
+    }),
+
     getMusicRequests: build.query<MusicRequestList, number>({
       query: limit => ({ url: '/api/music/requests', params: { limit } }),
       providesTags: ['MusicRequests']
@@ -287,9 +301,19 @@ export const musicApi = caligoApi.injectEndpoints({
       invalidatesTags: ['MusicRequests']
     }),
 
+    getAdders: build.query<Adder[], void>({
+      query: () => '/api/music/adders',
+      providesTags: ['Releases', 'MusicRequests']
+    }),
+
     getPending: build.query<PendingMusic[], void>({
       query: () => '/api/music/pending',
       providesTags: ['Pending']
+    }),
+
+    setReleaseArtists: build.mutation<void, { kind: ReleaseKind; id: number; artists: string[] }>({
+      query: ({ kind, id, artists }) => ({ url: `/api/music/${kind}s/${id}/artists`, method: 'PUT', data: { artists } }),
+      invalidatesTags: (_result, error) => (error ? [] : ['Pending', ...CATALOG_TAGS])
     }),
 
     publishMusic: build.mutation<{ folder: string; requests: number }, string>({
@@ -343,12 +367,15 @@ export const {
   useGetScheduleQuery,
   useSetPausedMutation,
   useRunNowMutation,
+  useRunAllMutation,
   useAddMusicMutation,
   useGetMusicRequestsQuery,
   useGetMusicRequestQuery,
   useCancelMusicRequestMutation,
   useGetPendingQuery,
   usePublishMusicMutation,
+  useGetAddersQuery,
+  useSetReleaseArtistsMutation,
   useRejectMusicMutation,
   useRestoreRemovalMutation,
   useGetRemovalPreviewQuery,

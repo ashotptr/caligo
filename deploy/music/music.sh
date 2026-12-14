@@ -11,13 +11,19 @@ usage() {
     cat >&2 <<'EOF'
 usage: bash deploy/music/music.sh <dev|prod> <command>
   set-role <user name or email> <Admin|Writer|Reader>
-  add < list.txt     queue a list of Spotify links or "Artist - Album" lines
+  add [user] < list.txt
+                     queue a list of Spotify links or "Artist - Album" lines for
+                     that person, or for the site's only admin
   run [count]        let that many list items run now, outside the night window
   pause | resume     stop or restart all music downloads
   status             show the schedule and what is waiting
   scan               look for new albums by the watched artists now
   post-draft <user name or email> <title> < text.md
                      save a post as that person's draft
+  set-artists <album|single> <id> < names.txt
+                     set the real artists of an album or single, one per line
+  backup <folder>    copy all music into that folder with every name kept,
+                     only new files after the first time
 EOF
     exit 1
 }
@@ -60,7 +66,7 @@ case "$action" in
         api set-role "$3" "$4"
         ;;
     add)
-        api music-add
+        api music-add "${@:3}"
         ;;
     run)
         api music-run "${3:-20}"
@@ -71,6 +77,15 @@ case "$action" in
     post-draft)
         [ "$#" -eq 4 ] || usage
         api post-draft "$3" "$4"
+        ;;
+    set-artists)
+        [ "$#" -eq 4 ] || usage
+        api set-artists "$3" "$4"
+        ;;
+    backup)
+        [ "$#" -eq 3 ] || usage
+        mkdir -p "$3"
+        compose run --rm --no-deps -T --entrypoint sh -v "$(windows "$(cd "$3" && pwd)"):/backup" caligo-client -s < "$here/backup.sh"
         ;;
     *)
         usage

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useGetLiveNowQuery, useGetRadioRecentQuery } from '../api/radioApi';
+import { useGetOnAirQuery } from '../api/radioStationsApi';
 import ListenLog from '../components/ListenLog';
 import { usePlayer } from '../contexts/PlayerContext';
 import type { RadioStatus } from '../contexts/PlayerContext';
@@ -61,6 +62,7 @@ const RadioPage = () => {
 
   const recent = useGetRadioRecentQuery(20, { pollingInterval: REFRESH_MS });
   const live = useGetLiveNowQuery(undefined, { pollingInterval: LISTENERS_MS });
+  const { data: onAir } = useGetOnAirQuery(undefined, { pollingInterval: REFRESH_MS });
   const { refetch: refetchRecent } = recent;
   const { refetch: refetchLive } = live;
 
@@ -129,6 +131,7 @@ const RadioPage = () => {
   return (
     <div className="listen-page">
       <h1>Radio</h1>
+      {onAir?.name && <p className="post-meta">Station: {onAir.name}</p>}
       <p className="lede">
         One stream for everyone, the same moment for every listener.
         {listeners !== null && <> {listeners} listening now.</>}

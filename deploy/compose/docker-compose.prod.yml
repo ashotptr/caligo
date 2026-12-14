@@ -52,9 +52,11 @@ services:
       - ../../data/prod/rabbitmq:/var/lib/rabbitmq
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
+      interval: 30s
+      timeout: 20s
+      retries: 5
+      start_period: 90s
+      start_interval: 10s
 
   mongo:
     image: mongo:7
@@ -159,7 +161,14 @@ services:
   kafka:
     image: confluentinc/cp-kafka:7.7.1
     restart: unless-stopped
+    stop_grace_period: 60s
     logging: *default-logging
+    command:
+      - bash
+      - -c
+      - |
+        (while sleep 3600; do find /var/lib/kafka/data -name '*.checkpoint.deleted' -mmin +60 -delete 2>/dev/null; done) &
+        exec /etc/confluent/docker/run
     environment:
       CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
       KAFKA_NODE_ID: 1
@@ -176,6 +185,9 @@ services:
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_LOG_INDEX_SIZE_MAX_BYTES: 1048576
+      KAFKA_METADATA_LOG_SEGMENT_MS: 3600000
+      KAFKA_METADATA_MAX_RETENTION_MS: 7200000
+      KAFKA_METADATA_MAX_IDLE_INTERVAL_MS: 5000
     volumes:
       - ../../data/prod/kafka/data:/var/lib/kafka/data
       - ../../data/prod/kafka/secrets:/etc/kafka/secrets
@@ -294,6 +306,7 @@ services:
       ML_CATALOG_DATABASE_URL: "postgresql+psycopg://caligo:${POSTGRES_PASSWORD:?}@postgres:5432/caligodb"
       ML_MUSIC_ROOT: /music
       ML_SCHEDULE: ${ML_SCHEDULE:-on}
+      SKLEARN_WORKING_MEMORY: "32"
       ML_SITE_URL: "https://caligo.${DOMAIN:?}"
       ML_API_URL: "http://caligo-api:8080"
       ML_NEWS_FEEDS: ${ML_NEWS_FEEDS:-}
@@ -395,6 +408,8 @@ services:
     volumes:
       - ../../data/prod/radio-hls:/usr/share/nginx/radio-hls:ro
       - ../../data/prod/avatars/made:/usr/share/nginx/avatars:ro
+      - ${CALIGO_LIBRARY:-../../src/caligo/public_html}/music:/srv/library/music:ro
+      - ${CALIGO_LIBRARY:-../../src/caligo/public_html}/mixtape:/srv/library/mixtape:ro
     networks:
       - default
       - caligo
@@ -419,7 +434,7 @@ services:
     tmpfs:
       - /tmp
     pids_limit: 64
-    mem_limit: 256m
+    mem_limit: 512m
     cpus: 0.5
     networks:
       - default

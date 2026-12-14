@@ -13,7 +13,6 @@ public class SiteContextTests
     private readonly Mock<ICaligoEngine> _engine = new();
     private readonly Mock<ICatalogViewer> _viewer = new();
     private readonly Mock<IMixtapeLookup> _mixtape = new();
-    private readonly Mock<IMusicSync> _sync = new();
     private readonly Mock<ISiteContext> _context = new();
     private string? _asked;
 
@@ -25,7 +24,7 @@ public class SiteContextTests
                .ReturnsAsync(new AskAnswer("An answer", Array.Empty<AskSong>()));
     }
 
-    private CaligoService Caligo(ISiteContext? context) => new(_engine.Object, _viewer.Object, _mixtape.Object, _sync.Object, context);
+    private CaligoService Caligo(ISiteContext? context) => new(_engine.Object, _viewer.Object, _mixtape.Object, context);
 
     [Fact]
     public async Task CloseMatchesFromTheSite_AreAddedAfterTheQuestion()

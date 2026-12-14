@@ -12,6 +12,7 @@ namespace Caligo.Catalog.Infrastructure.Music
         private const string MusicFolder = "music";
         private const string AlbumMetadata = "metadata.json";
         private const string RadioPlaylist = "playlist.json";
+        public const string OriginalRadioPlaylist = "playlist.original.json";
 
         private static readonly char[] Separators = { '/', '\\', '\0' };
 
@@ -133,10 +134,17 @@ namespace Caligo.Catalog.Infrastructure.Music
             }
         }
 
+        public static string RadioPlaylistPath(string musicFolder)
+        {
+            var original = Path.Combine(musicFolder, OriginalRadioPlaylist);
+
+            return File.Exists(original) ? original : Path.Combine(musicFolder, RadioPlaylist);
+        }
+
         private void ReadRadioPlaylist(List<LibraryRelease> releases, List<string> problems, CancellationToken cancellationToken)
         {
             var folder = Path.Combine(_options.CaligoPublicRoot!, MusicFolder);
-            var playlistPath = Path.Combine(folder, RadioPlaylist);
+            var playlistPath = RadioPlaylistPath(folder);
 
             if (!File.Exists(playlistPath))
             {
@@ -165,7 +173,7 @@ namespace Caligo.Catalog.Infrastructure.Music
                     var artist = Text(entry, "artist");
                     var title = Text(entry, "title");
 
-                    if (file is null || artist is null || title is null)
+                    if (file is null || artist is null || title is null || file.Contains('/', StringComparison.Ordinal))
                     {
                         continue;
                     }

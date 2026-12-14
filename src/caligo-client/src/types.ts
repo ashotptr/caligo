@@ -307,6 +307,7 @@ export interface ReleaseDetail {
   artists: Named[];
   tracks: Track[];
   genres?: string[] | null;
+  addedBy?: string | null;
 }
 
 export interface Plan {
@@ -579,6 +580,8 @@ export interface ReleaseSummary {
   coverUri: string | null;
   artists: string[];
   songs: number;
+  curated?: boolean;
+  addedBy?: string | null;
 }
 
 export interface CollectionSummary {

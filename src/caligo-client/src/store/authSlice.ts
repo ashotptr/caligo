@@ -110,6 +110,21 @@ export const signIn = (accessToken: string, refreshToken: string): AppThunk<Auth
   return user;
 };
 
+export const tokensRenewed = (accessToken: string): AppThunk => (dispatch, getState) => {
+  const user = parseUser(accessToken);
+  const current = getState().auth.user;
+
+  if (JSON.stringify(user) === JSON.stringify(current)) {
+    return;
+  }
+
+  dispatch(userChanged(user));
+
+  if (JSON.stringify(user?.roles ?? []) !== JSON.stringify(current?.roles ?? [])) {
+    dispatch(caligoApi.util.resetApiState());
+  }
+};
+
 export const signOut = (): AppThunk => dispatch => {
   api.post(LOGOUT, { refreshToken: localStorage.getItem('refreshToken') }).catch(() => undefined);
 

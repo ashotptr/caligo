@@ -1,0 +1,308 @@
+#!/usr/bin/python3
+import datetime
+import fcntl
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+
+MIXTAPE = "public_html/mixtape"
+MUSIC = "public_html/music"
+STATIONS = os.path.join(MUSIC, "station")
+PLAYLIST = os.path.join(MUSIC, "playlist.json")
+ORIGINAL = os.path.join(MUSIC, "playlist.original.json")
+ON_AIR = os.path.join(MUSIC, "station.json")
+LOCK = "/tmp/caligo_radio_station.lock"
+TOOL = "./cgi_bin/add_to_radio"
+MAX_TRACKS = 500
+MARGIN = 1 << 30
+HEARTBEAT = 20
+
+_output = threading.Lock()
+_open = [True]
+
+
+def chunk(text):
+    data = text.encode("utf-8")
+    with _output:
+        if not _open[0]:
+            return
+        try:
+            sys.stdout.buffer.write(b"%X\r\n%s\r\n" % (len(data), data))
+            sys.stdout.buffer.flush()
+        except OSError:
+            _open[0] = False
+
+
+def say(line):
+    chunk(line + "\n")
+
+
+def finish():
+    with _output:
+        if not _open[0]:
+            return
+        try:
+            sys.stdout.buffer.write(b"0\r\n\r\n")
+            sys.stdout.buffer.flush()
+        except OSError:
+            _open[0] = False
+
+
+def safe(part):
+    return isinstance(part, str) and part not in ("", ".", "..") and not any(c in part for c in "/\\\0")
+
+
+def restart_radio():
+    try:
+        names = os.listdir("/proc")
+    except OSError:
+        return
+    for name in names:
+        if not name.isdigit():
+            continue
+        try:
+            with open(f"/proc/{name}/comm") as comm:
+                if comm.read().strip() == "radio_server":
+                    os.kill(int(name), signal.SIGTERM)
+        except (OSError, ValueError):
+            continue
+
+
+def radio_name(artist, album, title):
+    value = 0xcbf29ce484222325
+    for part in (artist, album, title):
+        for octet in part.encode("utf-8") + b"|":
+            value ^= octet
+            value = (value * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF
+    return "%x.mp3" % value
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as source:
+            return json.load(source)
+    except (OSError, ValueError):
+        return None
+
+
+def write_json(path, value, indent):
+    folder = os.path.dirname(path)
+    handle, temporary = tempfile.mkstemp(prefix=".tmp-", dir=folder)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as target:
+            json.dump(value, target, indent=indent, ensure_ascii=False)
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, path)
+    except OSError:
+        if os.path.exists(temporary):
+            os.remove(temporary)
+        with open(path, "w", encoding="utf-8") as target:
+            json.dump(value, target, indent=indent, ensure_ascii=False)
+
+
+def text(value, fallback):
+    return value.strip()[:300] if isinstance(value, str) and value.strip() else fallback
+
+
+def gigabytes(size):
+    return f"{size / (1 << 30):.1f}"
+
+
+def plan(tracks):
+    converts, keeps, skipped = [], [], 0
+    for track in tracks:
+        if not isinstance(track, dict):
+            skipped += 1
+            continue
+        source, folder, name = track.get("source"), track.get("folder"), track.get("file")
+        artist = text(track.get("artist"), "Unknown Artist")
+        album = text(track.get("album"), "Unknown Album")
+        title = text(track.get("title"), os.path.splitext(name)[0] if isinstance(name, str) else "Unknown Title")
+        if source == "music" and safe(name) and os.path.isfile(os.path.join(MUSIC, name)):
+            keeps.append({"file": name, "artist": artist, "album": album, "title": title})
+        elif source == "mixtape" and safe(folder) and safe(name) and os.path.isfile(os.path.join(MIXTAPE, folder, name)):
+            converts.append({"path": os.path.join(MIXTAPE, folder, name), "source": f"mixtape/{folder}/{name}",
+                             "artist": artist, "album": album, "title": title})
+        else:
+            skipped += 1
+    return converts, keeps, skipped
+
+
+def convert(track, staging, links, index):
+    extension = os.path.splitext(track["path"])[1].lower()
+    if not extension[1:].isalnum():
+        extension = ".audio"
+    link = os.path.join(links, f"in-{index}{extension}")
+    os.symlink(os.path.abspath(track["path"]), link)
+    process = subprocess.Popen(
+        [TOOL, "-f", link, "-o", staging, "-a", track["artist"], "-l", track["album"], "-t", track["title"]],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    while True:
+        try:
+            process.wait(timeout=HEARTBEAT)
+            break
+        except subprocess.TimeoutExpired:
+            say("> Still converting...")
+    name = radio_name(track["artist"], track["album"], track["title"])
+    made = os.path.join(staging, name)
+    return name if os.path.isfile(made) and os.path.getsize(made) > 1024 else None
+
+
+def drop_stations(keep):
+    if not os.path.isdir(STATIONS):
+        return
+    for name in os.listdir(STATIONS):
+        if name != keep:
+            shutil.rmtree(os.path.join(STATIONS, name), ignore_errors=True)
+
+
+def in_use():
+    entries = read_json(PLAYLIST)
+    for entry in entries if isinstance(entries, list) else []:
+        file = entry.get("file") if isinstance(entry, dict) else None
+        if isinstance(file, str) and file.startswith("station/") and file.count("/") == 2:
+            return file.split("/")[1]
+    return None
+
+
+def save_original():
+    if os.path.isfile(ORIGINAL) or os.path.isfile(ON_AIR):
+        return
+    entries = read_json(PLAYLIST)
+    write_json(ORIGINAL, entries if isinstance(entries, list) else [], 4)
+
+
+def publish(station, name, tracks):
+    if type(station) is not int or station <= 0:
+        say("ERROR: send the station's number.")
+        return
+    if not isinstance(tracks, list) or not tracks:
+        say("ERROR: the station has no songs.")
+        return
+    if len(tracks) > MAX_TRACKS:
+        say(f"ERROR: a station holds at most {MAX_TRACKS} songs.")
+        return
+    name = text(name, f"Station {station}")[:100]
+    converts, keeps, skipped = plan(tracks)
+    if not converts and not keeps:
+        say("ERROR: none of the station's songs were found.")
+        return
+    needed = MARGIN
+    for track in converts:
+        needed += os.path.getsize(track["path"])
+    os.makedirs(STATIONS, exist_ok=True)
+    drop_stations(in_use())
+    free = shutil.disk_usage(MUSIC).free
+    if free < needed:
+        say(f"ERROR: not enough disk space ({gigabytes(needed)} GB needed, {gigabytes(free)} GB free).")
+        return
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d%H%M%S")
+    folder = f"{station}-{stamp}"
+    staging = os.path.join(STATIONS, folder + ".tmp")
+    os.makedirs(staging)
+    entries = list(keeps)
+    made = set()
+    if skipped:
+        say(f"> {skipped} songs are no longer in the library and were left out.")
+    if converts:
+        say(f">> Queueing {len(converts)} tracks")
+    with tempfile.TemporaryDirectory(prefix="caligo-station-") as links:
+        for index, track in enumerate(converts, 1):
+            say(f"[{index}/{len(converts)}] Converting: {track['title']}")
+            converted = convert(track, staging, links, index)
+            if converted is None:
+                say(f"> Left out {track['title']}: it couldn't be converted.")
+                continue
+            if converted in made:
+                continue
+            made.add(converted)
+            entries.append({"file": f"station/{folder}/{converted}", "artist": track["artist"],
+                            "album": track["album"], "title": track["title"], "source": track["source"]})
+    leftover = os.path.join(staging, "playlist.json")
+    if os.path.isfile(leftover):
+        os.remove(leftover)
+    if not entries:
+        shutil.rmtree(staging, ignore_errors=True)
+        say("ERROR: no song could be converted.")
+        return
+    final = os.path.join(STATIONS, folder)
+    os.rename(staging, final)
+    save_original()
+    write_json(PLAYLIST, entries, 4)
+    since = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    write_json(ON_AIR, {"id": station, "name": name, "since": since, "songs": len(entries)}, 2)
+    restart_radio()
+    drop_stations(folder)
+    say(f"SUCCESS. {name} is on air with {len(entries)} songs.")
+
+
+def original():
+    if not os.path.isfile(ORIGINAL):
+        if os.path.isfile(ON_AIR):
+            say("ERROR: the original radio's list is missing, so the station stays on air.")
+            return
+        drop_stations(in_use())
+        say("SUCCESS. The original radio is on air.")
+        return
+    entries = read_json(ORIGINAL)
+    if not isinstance(entries, list):
+        say("ERROR: the original radio's list can't be read.")
+        return
+    write_json(PLAYLIST, entries, 4)
+    if os.path.isfile(ON_AIR):
+        os.remove(ON_AIR)
+    os.remove(ORIGINAL)
+    restart_radio()
+    drop_stations(None)
+    say("SUCCESS. The original radio is on air.")
+
+
+def main():
+    sys.stdout.buffer.write(
+        b"HTTP/1.1 200 OK\r\n"
+        b"Content-Type: text/plain; charset=utf-8\r\n"
+        b"Cache-Control: no-cache, no-transform\r\n"
+        b"X-Accel-Buffering: no\r\n"
+        b"Transfer-Encoding: chunked\r\n\r\n")
+    sys.stdout.buffer.flush()
+
+    try:
+        length = int(os.environ.get("CONTENT_LENGTH") or 0)
+        request = json.loads(sys.stdin.buffer.read(length).decode("utf-8")) if length > 0 else {}
+    except (ValueError, UnicodeDecodeError):
+        request = {}
+
+    request = request if isinstance(request, dict) else {}
+    action = request.get("action")
+
+    lock = open(LOCK, "a")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        say("ERROR: another station is going on air right now. Try again when it's done.")
+        finish()
+        return
+
+    try:
+        if action == "publish":
+            publish(request.get("id"), request.get("name"), request.get("tracks"))
+        elif action == "original":
+            original()
+        else:
+            say("ERROR: unknown action.")
+    except OSError as error:
+        say(f"ERROR: {error.strerror or error}.")
+    finally:
+        fcntl.flock(lock, fcntl.LOCK_UN)
+        lock.close()
+
+    finish()
+
+
+if __name__ == "__main__":
+    main()

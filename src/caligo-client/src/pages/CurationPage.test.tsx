@@ -30,6 +30,68 @@ const open = (spotify: boolean, deezer = false, suggested: () => MusicSuggestion
 };
 
 describe('CurationPage', () => {
+  it('warns about a credit that is not a real artist before it is published', async () => {
+    server.use(http.get('/api/music/pending', () => HttpResponse.json([
+      { folder: 'cast-a-star-is-born', title: 'A Star Is Born', artist: 'Cast', owners: ['ann'], tracks: 34, albumId: 8,
+        singleId: null, coverUri: null, requestId: 5, requestedAt: '2026-12-10T10:00:00', genericArtist: true },
+      { folder: 'band-record', title: 'Record', artist: 'Band', owners: ['ann'], tracks: 2, albumId: 9,
+        singleId: null, coverUri: null, requestId: 6, requestedAt: '2026-12-10T09:00:00', genericArtist: false }
+    ])));
+    open(true);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Pending' }));
+
+    expect(await screen.findByText(/"Cast" doesn't look like a real artist/)).toBeInTheDocument();
+    expect(screen.queryByText(/"Band" doesn't look like a real artist/)).not.toBeInTheDocument();
+  });
+
+  it('lets an admin make a radio station and shows what is on air', async () => {
+    const stations = [{ id: 3, name: 'Night drive', songs: 1, updatedAt: '2026-12-10T12:00:00' }];
+    const made: unknown[] = [];
+    const removed: string[] = [];
+
+    server.use(
+      http.get('/api/radio/stations', () => HttpResponse.json({
+        stations,
+        onAir: { stationId: 3, name: 'Night drive', since: '2026-12-10T11:00:00' },
+        changed: true
+      })),
+      http.post('/api/radio/stations', async ({ request }) => {
+        made.push(await request.json());
+        stations.push({ id: 4, name: 'Morning', songs: 0, updatedAt: '2026-12-10T12:30:00' });
+        return HttpResponse.json(stations[1]);
+      }),
+      http.get('/api/radio/stations/3/songs', () => HttpResponse.json([
+        { songId: 9, contentId: 90, title: 'Shallow', artist: 'Lady Gaga', album: 'A Star Is Born' }
+      ])),
+      http.get('/api/radio/stations/4/songs', () => HttpResponse.json([])),
+      http.delete('/api/radio/stations/3/songs/9', ({ request }) => {
+        removed.push(new URL(request.url).pathname);
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+    open(true);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Radio' }));
+
+    expect(await screen.findByText('changed after it went on air', { exact: false })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Put on air again' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Night drive' }));
+    await user.click(await screen.findByRole('button', { name: 'Remove Shallow' }));
+    await waitFor(() => expect(removed).toEqual(['/api/radio/stations/3/songs/9']));
+
+    await user.type(screen.getByRole('textbox', { name: 'Station name' }), 'Morning');
+    await user.click(screen.getByRole('button', { name: 'New station' }));
+
+    await waitFor(() => expect(made).toEqual([{ name: 'Morning' }]));
+    expect(await screen.findByText('No songs yet.', { exact: false })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Put on air' })).toBeDisabled();
+  });
+
   it('hides what needs a music lookup while no lookup answers', async () => {
     open(false);
 

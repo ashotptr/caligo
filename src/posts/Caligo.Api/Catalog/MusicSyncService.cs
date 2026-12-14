@@ -5,6 +5,7 @@ using Caligo.Catalog.Application.Abstractions;
 using Caligo.Catalog.Application.Music;
 using Caligo.Catalog.Infrastructure;
 using Caligo.Catalog.Infrastructure.Engine;
+using Caligo.Catalog.Infrastructure.Music;
 
 namespace Caligo.Api.Catalog;
 
@@ -57,6 +58,7 @@ public sealed class MusicSyncService : BackgroundService, IMusicSync
                     await ImportAsync(stoppingToken);
                     _fingerprint = fingerprint;
                     _visibility.Forget();
+                    await RefreshVisibleAsync();
                 }
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
@@ -98,11 +100,24 @@ public sealed class MusicSyncService : BackgroundService, IMusicSync
 
         var result = await music.ImportAsync(stoppingToken);
 
+        await scope.ServiceProvider.GetRequiredService<IMusicRequestStore>().LinkPublishedAsync(_options.Value.MixtapeUrlPrefix, stoppingToken);
+
         if (result.SongsAdded + result.AlbumsAdded + result.SinglesAdded + result.ArtistsAdded > 0)
         {
             _logger.LogInformation(
                 "Thesaurarium now has {Albums} new albums, {Singles} new singles and {Songs} new songs from Caligo",
                 result.AlbumsAdded, result.SinglesAdded, result.SongsAdded);
+        }
+    }
+
+    private async Task RefreshVisibleAsync()
+    {
+        await using var scope = _scopes.CreateAsyncScope();
+        var engine = scope.ServiceProvider.GetRequiredService<ICaligoEngine>();
+
+        if (engine.IsConfigured)
+        {
+            await _visibility.RefreshAsync(null, engine);
         }
     }
 
@@ -128,7 +143,7 @@ public sealed class MusicSyncService : BackgroundService, IMusicSync
             }
         }
 
-        var playlist = new FileInfo(Path.Combine(root, "music", "playlist.json"));
+        var playlist = new FileInfo(CaligoMusicLibrary.RadioPlaylistPath(Path.Combine(root, "music")));
 
         if (playlist.Exists)
         {

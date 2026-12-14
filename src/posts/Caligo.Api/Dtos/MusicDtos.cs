@@ -16,6 +16,8 @@ public record AddJamendoRequest(string? AlbumId);
 
 public record WatchArtistRequest(bool Enabled);
 
+public record SetArtistsRequest(IReadOnlyList<string?>? Artists);
+
 public record AddLinksRequest(
     string? Title,
     string? Artist,

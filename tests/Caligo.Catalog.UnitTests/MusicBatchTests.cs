@@ -123,6 +123,32 @@ public class MusicBatchTests
     }
 
     [Fact]
+    public void ARequestNobodyTypedIn_IsShownAsCuration()
+    {
+        var automatic = new MusicRequest { RequestedBy = MusicRequest.Curator, OwnerName = MusicRequest.Curator, Status = MusicRequest.Queued };
+        var person = new MusicRequest { RequestedBy = "identity-writer", OwnerName = "levon", Status = MusicRequest.Queued };
+
+        Assert.Equal("New releases", MusicRequestService.ToDto(automatic).OwnerName);
+        Assert.Equal("levon", MusicRequestService.ToDto(person).OwnerName);
+    }
+
+    [Fact]
+    public async Task RunAll_OpensTheLineForEveryWaitingListAlbumForADay()
+    {
+        _worker.Setup(w => w.QueuedByPriorityAsync(It.IsAny<CancellationToken>()))
+               .ReturnsAsync(new Dictionary<short, int>
+               {
+                   [MusicRequest.PriorityNow] = 1, [MusicRequest.PriorityLists] = 250, [MusicRequest.PriorityNewReleases] = 3
+               });
+
+        Assert.Equal(ResultStatus.Forbidden, (await Batch().RunAllAsync(Writer)).Status);
+        Assert.Equal(ResultStatus.Ok, (await Batch().RunAllAsync(new Caller("identity-admin", true))).Status);
+
+        var dayLater = new DateTime(2026, 12, 1, 12, 0, 0);
+        _worker.Verify(w => w.SetRunNowAsync(253, It.Is<DateTime?>(until => until == dayLater), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task AList_IsQueuedLineByLine()
     {
         _requests.Setup(s => s.FindActiveAsync("Arctic Monkeys - AM", null, It.IsAny<CancellationToken>()))
@@ -138,6 +164,14 @@ public class MusicBatchTests
     }
 
     [Fact]
+    public async Task AListAddedForSomeone_IsTheirsAndNotCurations()
+    {
+        await Batch().AddListForAsync("https://open.spotify.com/album/4LH4d3cOWNNsVw41Gqt2kv", "identity-owner", "owner");
+
+        Assert.Equal(("identity-owner", "owner", MusicRequest.ListSource), (_added[0].RequestedBy, _added[0].OwnerName, _added[0].Source));
+    }
+
+    [Fact]
     public async Task TooLongAList_IsRefused()
     {
         var text = string.Join('\n', Enumerable.Range(1, Rules.MaxListLines + 1).Select(i => $"Band {i} - Album"));
@@ -148,6 +182,7 @@ public class MusicBatchTests
     [Fact]
     public async Task ANamedAlbum_IsLookedUpOnSpotifyBeforeDownloading()
     {
+        _time.SetUtcNow(new DateTimeOffset(2026, 11, 30, 22, 0, 0, TimeSpan.Zero));
         _requests.SetupSequence(s => s.ClaimAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<short>(), It.IsAny<CancellationToken>()))
                  .ReturnsAsync(new MusicRequest
                  {
@@ -163,7 +198,7 @@ public class MusicBatchTests
 
         await Worker().RunOnceAsync(CancellationToken.None);
 
-        _worker.Verify(w => w.ConsumeAsync(false, null, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()));
+        _worker.Verify(w => w.ConsumeAsync(false, new DateTime(2026, 11, 30, 21, 0, 0), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()));
         _requests.Verify(s => s.FinishAsync(5, MusicRequest.AwaitingApproval, It.IsAny<string>(), It.IsAny<FetchOutcome>(), It.IsAny<string>(),
             It.IsAny<DateTime>(), It.IsAny<CancellationToken>()));
     }

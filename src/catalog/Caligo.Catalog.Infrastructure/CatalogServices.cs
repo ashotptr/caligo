@@ -62,6 +62,8 @@ namespace Caligo.Catalog.Infrastructure
             services.AddScoped<IMusicWorkerStore, MusicWorkerStore>();
             services.AddScoped<IArtistWatchStore, ArtistWatchStore>();
             services.AddScoped<IAlbumGenreStore, AlbumGenreStore>();
+            services.AddScoped<IReleaseCredits, ReleaseCreditStore>();
+            services.AddScoped<IRadioStations, RadioStationStore>();
             services.AddOptions<MusicRules>().BindConfiguration(MusicRules.SectionName);
             services.AddSingleton(provider => provider.GetRequiredService<IOptions<MusicRules>>().Value);
             services.AddOptions<SpotifyOptions>().BindConfiguration(SpotifyOptions.SectionName);
@@ -103,6 +105,8 @@ namespace Caligo.Catalog.Infrastructure
             services.AddScoped<MusicWorker>();
             services.AddScoped<MusicBatchService>();
             services.AddScoped<AlbumGenreService>();
+            services.AddScoped<MusicCreditService>();
+            services.AddScoped<RadioStationService>();
             services.AddScoped<MusicSources>();
             services.AddScoped<LicensedMusicService>();
             services.AddScoped<NewReleaseScanner>();

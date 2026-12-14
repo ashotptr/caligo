@@ -63,53 +63,5 @@ namespace Caligo.Catalog.Infrastructure.Engine
 
             return new MixtapeTrack(path.Folder, path.File, song.Title, artist ?? "Unknown Artist", album ?? "Unknown Album");
         }
-
-        public async Task<string?> AlbumFolderAsync(int albumId, CancellationToken cancellationToken = default)
-        {
-            var hidden = await _viewer.HiddenAsync(cancellationToken);
-
-            if (hidden.AlbumIds.Contains(albumId))
-            {
-                return null;
-            }
-
-            var cover = await _db.Albums.AsNoTracking()
-                .Where(a => a.AlbumId == albumId)
-                .Select(a => a.CoverUri)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            return MixtapePaths.Folder(cover, _prefix) ?? await FolderOfSongsAsync(
-                _db.AlbumSongs.Where(link => link.AlbumId == albumId).Select(link => link.SongId), cancellationToken);
-        }
-
-        public async Task<string?> SingleFolderAsync(int singleId, CancellationToken cancellationToken = default)
-        {
-            var hidden = await _viewer.HiddenAsync(cancellationToken);
-
-            if (hidden.SingleIds.Contains(singleId))
-            {
-                return null;
-            }
-
-            var cover = await _db.Singles.AsNoTracking()
-                .Where(s => s.SingleId == singleId)
-                .Select(s => s.CoverUri)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            return MixtapePaths.Folder(cover, _prefix) ?? await FolderOfSongsAsync(
-                _db.SingleSongs.Where(link => link.SingleId == singleId).Select(link => link.SongId), cancellationToken);
-        }
-
-        private async Task<string?> FolderOfSongsAsync(IQueryable<int> songIds, CancellationToken cancellationToken)
-        {
-            var uris = await _db.Songs.AsNoTracking()
-                .Where(s => songIds.Contains(s.SongId))
-                .Select(s => s.AudioUri)
-                .ToListAsync(cancellationToken);
-
-            var folders = uris.Select(uri => MixtapePaths.Folder(uri, _prefix)).Distinct().ToList();
-
-            return folders.Count == 1 ? folders[0] : null;
-        }
     }
 }

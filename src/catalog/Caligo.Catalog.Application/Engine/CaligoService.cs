@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Caligo.Catalog.Application.Abstractions;
 using Caligo.SharedKernel;
@@ -12,16 +11,14 @@ public partial class CaligoService
     private readonly ICaligoEngine _engine;
     private readonly ICatalogViewer _viewer;
     private readonly IMixtapeLookup _mixtape;
-    private readonly IMusicSync _sync;
     private readonly ISiteContext? _context;
 
     public CaligoService(
-        ICaligoEngine engine, ICatalogViewer viewer, IMixtapeLookup mixtape, IMusicSync sync, ISiteContext? context = null)
+        ICaligoEngine engine, ICatalogViewer viewer, IMixtapeLookup mixtape, ISiteContext? context = null)
     {
         _engine = engine;
         _viewer = viewer;
         _mixtape = mixtape;
-        _sync = sync;
         _context = context;
     }
 
@@ -82,65 +79,6 @@ public partial class CaligoService
         var answer = await _engine.AskAsync(session, context is null ? query : $"{query}\n\n{context}", cancellationToken);
 
         return answer is null ? Result<AskAnswer>.Unavailable("Connection Failed") : Result<AskAnswer>.Ok(answer);
-    }
-
-    public async Task<Result<IAsyncEnumerable<string>>> RotationAsync(
-        RotationCommand command, Caller caller, CancellationToken cancellationToken = default)
-    {
-        if (!caller.IsAdministrator)
-        {
-            return Result<IAsyncEnumerable<string>>.Forbidden();
-        }
-
-        if (!_engine.IsConfigured)
-        {
-            return Result<IAsyncEnumerable<string>>.Unavailable("Caligo isn't connected here.");
-        }
-
-        var hidden = await _viewer.PublicHiddenAsync(cancellationToken);
-        RotationRequest? request = null;
-
-        if (command.ContentId is { } contentId)
-        {
-            if (!hidden.ContentIds.Contains(contentId) && await _mixtape.TrackAsync(contentId, cancellationToken) is { } track)
-            {
-                request = new RotationRequest(track.Folder, track.File, track.Artist, track.Album, track.Title);
-            }
-        }
-        else if (command.AlbumId is { } albumId)
-        {
-            if (!hidden.AlbumIds.Contains(albumId) && await _mixtape.AlbumFolderAsync(albumId, cancellationToken) is { } folder)
-            {
-                request = new RotationRequest(folder, null, null, null, null);
-            }
-        }
-        else if (command.SingleId is { } singleId)
-        {
-            if (!hidden.SingleIds.Contains(singleId) && await _mixtape.SingleFolderAsync(singleId, cancellationToken) is { } folder)
-            {
-                request = new RotationRequest(folder, null, null, null, null);
-            }
-        }
-
-        return request is null
-            ? Result<IAsyncEnumerable<string>>.NotFound("Only the Thesaurarium's own albums and their songs can join the radio rotation.")
-            : Result<IAsyncEnumerable<string>>.Ok(Synced(_engine.AddToRotationAsync(request)));
-    }
-
-    private async IAsyncEnumerable<string> Synced(
-        IAsyncEnumerable<string> lines, [EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            await foreach (var line in lines.WithCancellation(cancellationToken))
-            {
-                yield return line;
-            }
-        }
-        finally
-        {
-            _sync.Request();
-        }
     }
 
     [GeneratedRegex("^[A-Za-z0-9_-]{1,64}$")]

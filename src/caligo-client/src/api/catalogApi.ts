@@ -24,10 +24,14 @@ export interface ContentListArgs {
   query?: string;
 }
 
+export type AddedFilter = 'mine' | 'others';
+
 export interface ReleaseListArgs {
   query?: string;
   artistId?: string;
   genre?: string;
+  added?: AddedFilter;
+  addedBy?: string;
 }
 
 export const ANIME_GENRE = 'anime';
@@ -130,8 +134,15 @@ export const catalogApi = caligoApi.injectEndpoints({
       invalidatesTags: (_result, error) => (error ? [] : ['Releases', 'ContentList', 'Content'])
     }),
 
-    getArtists: build.query<ArtistSummary[], string>({
-      query: term => ({ url: '/api/artists', params: { query: term || undefined } }),
+    getArtists: build.infiniteQuery<PagedResult<ArtistSummary>, string, string | null>({
+      infiniteQueryOptions: {
+        initialPageParam: null,
+        getNextPageParam: lastPage => lastPage.nextCursor ?? undefined
+      },
+      query: ({ queryArg, pageParam }) => ({
+        url: '/api/artists',
+        params: { query: queryArg || undefined, cursor: pageParam ?? undefined }
+      }),
       providesTags: ['Artists']
     }),
 
@@ -182,7 +193,7 @@ export const {
   useGetReleaseArtistsQuery,
   useGetReleaseQuery,
   useSetAnimeScoreMutation,
-  useGetArtistsQuery,
+  useGetArtistsInfiniteQuery,
   useGetArtistQuery,
   useGetSeriesListQuery,
   useGetSeriesQuery,

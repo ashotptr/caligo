@@ -572,8 +572,8 @@ public class CatalogApiTests : IAsyncLifetime
             Assert.Equal(4, second.SongsAlreadyThere);
 
             var client = factory.CreateClient();
-            var artists = await client.GetFromJsonAsync<List<ArtistSummaryDto>>("/api/artists?query=" + Uri.EscapeDataString(artist));
-            var found = Assert.Single(artists!);
+            var artists = await client.GetFromJsonAsync<PagedResult<ArtistSummaryDto>>("/api/artists?query=" + Uri.EscapeDataString(artist));
+            var found = Assert.Single(artists!.Items);
 
             Assert.Equal(3, found.Songs);
 
@@ -638,6 +638,48 @@ public class CatalogApiTests : IAsyncLifetime
             Assert.DoesNotContain(unmarked!.Items, r => r.Kind == ReleaseKinds.Album && r.Id == albumId);
             Assert.DoesNotContain("Anime", (await client.GetFromJsonAsync<AlbumDetailDto>($"/api/albums/{albumId}"))!.Genres!);
             Assert.Equal(HttpStatusCode.NotFound, (await writer.PutAsync("/api/music/albums/999999/anime", null)).StatusCode);
+
+            var (listener, listenerId) = await SignedInAsync(factory, "Writer");
+
+            using (var scope = factory.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<StreamingDbContext>();
+                var now = DateTime.SpecifyKind(DateTime.UtcNow, DateTimeKind.Unspecified);
+
+                db.MusicRequests.Add(new Caligo.Catalog.Domain.Music.MusicRequest
+                {
+                    Query = "test album",
+                    RequestedBy = listenerId,
+                    OwnerName = "listener-name",
+                    Status = Caligo.Catalog.Domain.Music.MusicRequest.Published,
+                    Folder = "test-album",
+                    AlbumId = albumId,
+                    NextAttemptAt = now,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                });
+
+                await db.SaveChangesAsync();
+            }
+
+            var fromListeners = await client.GetFromJsonAsync<PagedResult<ReleaseSummaryDto>>("/api/releases?added=others&limit=100");
+            var theirs = Assert.Single(fromListeners!.Items, r => r.Kind == ReleaseKinds.Album && r.Id == albumId);
+
+            Assert.False(theirs.Curated);
+            Assert.Null(theirs.AddedBy);
+            Assert.DoesNotContain(
+                (await client.GetFromJsonAsync<PagedResult<ReleaseSummaryDto>>("/api/releases?added=mine&limit=100"))!.Items,
+                r => r.Kind == ReleaseKinds.Album && r.Id == albumId);
+            Assert.Null((await client.GetFromJsonAsync<AlbumDetailDto>($"/api/albums/{albumId}"))!.AddedBy);
+
+            var byListener = await admin.GetFromJsonAsync<PagedResult<ReleaseSummaryDto>>($"/api/releases?addedBy={listenerId}&limit=100");
+
+            Assert.Equal("listener-name", Assert.Single(byListener!.Items).AddedBy);
+            Assert.Equal("listener-name", (await admin.GetFromJsonAsync<AlbumDetailDto>($"/api/albums/{albumId}"))!.AddedBy);
+            Assert.Contains(
+                (await admin.GetFromJsonAsync<List<AdderDto>>("/api/music/adders"))!,
+                adder => adder.Id == listenerId && adder.Name == "listener-name" && adder.Releases == 1);
+            Assert.Equal(HttpStatusCode.Forbidden, (await listener.GetAsync("/api/music/adders")).StatusCode);
         }
         finally
         {

@@ -44,9 +44,11 @@ services:
       - ../../data/dev/rabbitmq:/var/lib/rabbitmq
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
+      interval: 30s
+      timeout: 20s
+      retries: 5
+      start_period: 90s
+      start_interval: 10s
 
   kafka:
     image: confluentinc/cp-kafka:7.7.1
@@ -355,6 +357,8 @@ services:
       - "8080:80"
     volumes:
       - ../../data/dev/avatars/made:/usr/share/nginx/avatars:ro
+      - ${CALIGO_LIBRARY:-../../src/caligo/public_html}/music:/srv/library/music:ro
+      - ${CALIGO_LIBRARY:-../../src/caligo/public_html}/mixtape:/srv/library/mixtape:ro
     networks:
       - default
       - caligo

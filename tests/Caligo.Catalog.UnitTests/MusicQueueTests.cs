@@ -106,7 +106,9 @@ public class MusicQueueTests
         Assert.Equal((FetchResult.Fetched, "band-record", 3, 2), (fetched.Result, fetched.Folder, fetched.Expected, fetched.Fetched));
         Assert.Equal((FetchResult.Duplicate, "band-record"), (duplicate.Result, duplicate.Folder));
         Assert.Equal(FetchResult.Fetched, sharedPrivate.Result);
-        Assert.Equal((FetchResult.Failed, "Metadata Fetch Failed: 401"), (failed.Result, failed.Message));
+        Assert.Equal((FetchResult.Failed, "The album's details couldn't be read."), (failed.Result, failed.Message));
+        Assert.Equal("No songs could be downloaded.", EngineOutcome.Read(new[] { "[1/1] Downloading: One", "FAILURE: No tracks downloaded." }).Message);
+        Assert.Equal("The download couldn't start.", EngineOutcome.Read(new[] { "ERROR: Caligo is not reachable." }).Message);
         Assert.Equal(FetchResult.Failed, EngineOutcome.Read(new[] { "[1/3] Downloading: One" }).Result);
         Assert.Equal(new FetchProgress(12, 2, "Downloading 3 of 12"), EngineOutcome.Progress("[3/12] Downloading: Three"));
     }
@@ -167,14 +169,81 @@ public class MusicQueueTests
     }
 
     [Fact]
-    public async Task AFullDisk_PutsTheRequestBackInLine()
+    public async Task AFullDisk_PausesWithoutTakingAnAlbumFromTheLine()
     {
         Claimed(Waiting());
-        _disk.Setup(d => d.AvailableBytes()).Returns(1024);
+        _disk.Setup(d => d.AvailableBytes()).Returns(9L * 1024 * 1024 * 1024);
+
+        var worked = await Worker().RunOnceAsync(CancellationToken.None);
+
+        Assert.False(worked);
+        _requests.Verify(s => s.ClaimAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<short>(), It.IsAny<CancellationToken>()), Times.Never);
+        _workerStore.Verify(w => w.ConsumeAsync(It.IsAny<bool>(), It.IsAny<DateTime?>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
+        _requests.Verify(s => s.RetryLaterAsync(It.IsAny<int>(), It.IsAny<DateTime>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task TheFreeSpaceMinimum_ComesFromTheSettings()
+    {
+        Claimed(Waiting());
+        Downloads("SUCCESS. Album ready at: band-record");
+        _disk.Setup(d => d.AvailableBytes()).Returns(9L * 1024 * 1024 * 1024);
+
+        var worker = new MusicWorker(_requests.Object, _removalStore.Object, _workerStore.Object, Service(), _engine.Object, _spotify.Object,
+            _requesters.Object, _disk.Object, _sync.Object, new MusicRules { MinFreeGigabytes = 8 }, _time);
+
+        Assert.True(await worker.RunOnceAsync(CancellationToken.None));
+        Assert.Equal(10L * 1024 * 1024 * 1024, new MusicRules().MinFreeBytes);
+    }
+
+    [Fact]
+    public async Task AFetchedAlbum_KeepsItsFolderNameWithItsDots()
+    {
+        Claimed(Waiting());
+        Downloads("SUCCESS. Album ready at: fiona-apple-when-the-pawn...");
+
+        var worker = new MusicWorker(_requests.Object, _removalStore.Object, _workerStore.Object, Service(), _engine.Object, _spotify.Object,
+            _requesters.Object, _disk.Object, _sync.Object, new MusicRules(), _time);
+
+        await worker.RunOnceAsync(CancellationToken.None);
+
+        _requests.Verify(s => s.FinishAsync(9, MusicRequest.AwaitingApproval, It.IsAny<string>(),
+            It.Is<FetchOutcome>(o => o.Folder == "fiona-apple-when-the-pawn..."), It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()));
+        _engine.Verify(e => e.MusicAdminAsync(It.IsAny<MusicAdminRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(null, MusicRequest.Duplicate, "It's already in the Thesaurarium.", 0)]
+    [InlineData(11, MusicRequest.Published, "Added.", 12)]
+    public async Task AnInterruptedAlbum_FoundAlreadyPublished_IsItsOwnAndNotADuplicate(int? before, string status, string message, int tracks)
+    {
+        var request = Waiting(attempts: 3);
+        request.TracksFetched = before;
+        Claimed(request);
+        Downloads(">> Queueing 12 tracks...", ">> Album found at band-record. Updating permissions...", "   Album is public. No changes required.");
 
         await Worker().RunOnceAsync(CancellationToken.None);
 
-        _requests.Verify(s => s.RetryLaterAsync(9, It.IsAny<DateTime>(), "Waiting for free disk space.", null, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()));
+        _requests.Verify(s => s.FinishAsync(9, status, message,
+            It.Is<FetchOutcome>(o => o.Folder == "band-record" && o.Fetched == tracks), It.IsAny<string>(), It.IsAny<DateTime>(),
+            It.IsAny<CancellationToken>()));
+    }
+
+    [Fact]
+    public async Task AnInterruptedListAlbum_ResumedByDay_TakesNoPlaceInTheNightsList()
+    {
+        var request = Waiting(attempts: 2, source: MusicRequest.ListSource);
+        request.Priority = MusicRequest.PriorityLists;
+        request.Query = "https://open.spotify.com/album/4LH4d3cOWNNsVw41Gqt2kv";
+        request.ResolvedUrl = request.Query;
+        Claimed(request);
+        _engine.Setup(e => e.AlbumFetchAsync("ashot", It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+               .Returns(Lines("SUCCESS. Album ready at: band-record"));
+
+        Assert.True(await Worker().RunOnceAsync(CancellationToken.None));
+
+        _requests.Verify(s => s.ClaimAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), MusicRequest.PriorityNow, It.IsAny<CancellationToken>()));
+        _workerStore.Verify(w => w.ConsumeAsync(It.IsAny<bool>(), It.IsAny<DateTime?>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -235,9 +304,9 @@ public class MusicQueueTests
         Claimed(Waiting(attempts: 3, source: MusicRequest.RestoreSource, removalId: 3));
         await Worker().RunOnceAsync(CancellationToken.None);
 
-        _requests.Verify(s => s.RetryLaterAsync(9, new DateTime(2026, 11, 30, 12, 5, 0), "Metadata Fetch Failed: 401", It.IsAny<string>(),
+        _requests.Verify(s => s.RetryLaterAsync(9, new DateTime(2026, 11, 30, 12, 5, 0), "The album's details couldn't be read.", It.IsAny<string>(),
             It.IsAny<DateTime>(), It.IsAny<CancellationToken>()));
-        _requests.Verify(s => s.FinishAsync(9, MusicRequest.Failed, "Metadata Fetch Failed: 401", It.IsAny<FetchOutcome>(), It.IsAny<string>(),
+        _requests.Verify(s => s.FinishAsync(9, MusicRequest.Failed, "The album's details couldn't be read.", It.IsAny<FetchOutcome>(), It.IsAny<string>(),
             It.IsAny<DateTime>(), It.IsAny<CancellationToken>()));
         _removalStore.Verify(s => s.SetStatusAsync(3, MusicRemoval.Restoring, MusicRemoval.Removed, It.IsAny<CancellationToken>()));
     }

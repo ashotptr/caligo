@@ -409,13 +409,14 @@ public class VectorDatabase : IDisposable
             Directory.CreateDirectory(directory);
         }
 
-        File.WriteAllText(filePath, JsonSerializer.Serialize(data, options));
+        using var stream = File.Create(filePath);
+        JsonSerializer.Serialize(stream, data, options);
     }
 
     public void LoadFromDisk(string filePath, Func<IEnumerable<VectorPoint>, IVectorIndex> indexBuilder)
     {
-        var json = File.ReadAllText(filePath);
-        var data = JsonSerializer.Deserialize<DiskData>(json);
+        using var stream = File.OpenRead(filePath);
+        var data = JsonSerializer.Deserialize<DiskData>(stream);
 
         if (_storage is InMemoryVectorStorage memStorage)
         {

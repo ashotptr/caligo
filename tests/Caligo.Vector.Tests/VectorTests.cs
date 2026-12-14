@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Json;
 using Caligo.Vector;
 using Caligo.Vector.Service;
 using Xunit;
@@ -29,6 +31,42 @@ public class VectorTests
         points.ForEach(database.AddPoint);
 
         Assert.All(points.Take(50), point => Assert.Equal(point.Id, database.Search(point.Vector, 1).Single().Id));
+    }
+
+    [Fact]
+    public void SavingToDisk_WritesTheSameFileAsBefore_AndLoadsBack()
+    {
+        var random = new Random(3);
+        var storage = new InMemoryVectorStorage();
+        var database = new VectorDatabase(storage, new IVFIndex());
+        var points = Enumerable.Range(0, 40)
+            .Select(i => new VectorPoint
+            {
+                Id = $"p{i}",
+                Vector = Random(random, 8),
+                Payload = new Dictionary<string, object> { ["kind"] = "song", ["title"] = $"Song \"{i}\" café" },
+            })
+            .ToList();
+        points.ForEach(database.AddPoint);
+        var file = Path.Combine(Path.GetTempPath(), $"vector-{Guid.NewGuid():N}.json");
+
+        try
+        {
+            database.SaveToDisk(file);
+
+            var before = JsonSerializer.Serialize(
+                new { Points = storage.GetAllPoints().ToList(), IndexType = nameof(IVFIndex) },
+                new JsonSerializerOptions { WriteIndented = true });
+            Assert.Equal(new UTF8Encoding(false).GetBytes(before), File.ReadAllBytes(file));
+
+            var loaded = new VectorDatabase(new InMemoryVectorStorage(), new IVFIndex());
+            loaded.LoadFromDisk(file, _ => new IVFIndex());
+            Assert.All(points.Take(30), point => Assert.Equal(point.Id, loaded.Search(point.Vector, 1).Single().Id));
+        }
+        finally
+        {
+            File.Delete(file);
+        }
     }
 
     [Fact]

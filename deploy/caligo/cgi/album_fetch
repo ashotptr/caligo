@@ -6,17 +6,30 @@ import re
 import runpy
 import subprocess
 import sys
+import time
 import types
+import urllib.error
 import urllib.parse
 import urllib.request
 
 DOWNLOADER = os.path.join("cgi_bin", "downloader.py")
+WORK_ROOT = "/tmp/caligo_downloads"
+START_LOCK = "/tmp/caligo_downloads.start"
 UNSAFE = "; |&`$\"\\'<>"
 AGENT = "Mozilla/5.0"
+NICENESS = 10
 TIMEOUT = 20
 MAX_PAGE = 4 * 1024 * 1024
 MAX_QUERY = 2000
 COVER_HOSTS = ("scdn.co", "spotifycdn.com", "dzcdn.net")
+COVER_WAITS = (2, 5)
+RESULTS = 10
+SHORTEST = 0.6
+LONGEST = 1.5
+LENGTH_SLACK = 90
+ENOUGH = 101
+TITLE_END = re.compile(r"\s+[-\u2013(\[/]|,?\s+(?:feat|ft|pts?|parts?)\b", re.I)
+DEEZER_PICTURE = re.compile(r"^[0-9a-f]{32}$")
 SPOTIFY = re.compile(
     r"^(?:https?://open\.spotify\.com/(?:intl-[a-z]{2}(?:-[a-z]{2})?/)?|spotify:)"
     r"(?P<kind>album|track|playlist)[/:](?P<id>[A-Za-z0-9]{22})(?:[/?#]|$)")
@@ -73,16 +86,24 @@ def first_artist(names, main=None):
     return names.split(", ")[0] if names else (main or "Unknown")
 
 
+def seconds(value):
+    try:
+        return max(int(float(value or 0)), 0)
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
 def release(name, songs, cover_url=None):
     if not name or not songs:
         raise LookupError("no tracks were listed")
     return types.SimpleNamespace(name=name, songs=songs, artist=songs[0].artist, album_name=name, cover_url=cover_url)
 
 
-def song(name, artist, album=None, cover_url=None):
+def song(name, artist, album=None, cover_url=None, duration=None):
     if not name or not artist:
         raise LookupError("the track has no name")
-    track = types.SimpleNamespace(name=name, artist=artist, album_name=album or name, cover_url=cover_url)
+    track = types.SimpleNamespace(name=name, artist=artist, album_name=album or name, cover_url=cover_url,
+                                  duration=seconds(duration))
     track.songs = [track]
     return track
 
@@ -93,7 +114,8 @@ def spotify_list(kind, item_id):
         raise LookupError("the page had no track list")
     entity = json.loads(match.group(1))["props"]["pageProps"]["state"]["data"]["entity"]
     main = entity.get("subtitle") if kind == "album" else None
-    songs = [song(track["title"], first_artist(track.get("subtitle"), main), entity.get("name"))
+    songs = [song(track["title"], first_artist(track.get("subtitle"), main), entity.get("name"),
+                  duration=seconds(track.get("duration")) / 1000)
              for track in entity.get("trackList") or [] if isinstance(track, dict) and track.get("title")]
     return release(entity.get("name") or entity.get("title"), songs, biggest((entity.get("visualIdentity") or {}).get("image")))
 
@@ -103,7 +125,7 @@ def spotify_track(item_id):
     parts = [part.strip() for part in (meta(page, "og:description") or "").split("·")]
     artist = first_artist(meta(page, "music:musician_description") or parts[0])
     album = parts[1] if len(parts) > 2 else None
-    return song(meta(page, "og:title"), artist, album, cover(meta(page, "og:image")))
+    return song(meta(page, "og:title"), artist, album, cover(meta(page, "og:image")), meta(page, "music:duration"))
 
 
 def deezer(path):
@@ -113,18 +135,29 @@ def deezer(path):
     return data
 
 
+def deezer_picture(item, kind):
+    picture = str(item.get("md5_image") or "")
+    if kind not in ("cover", "playlist") or not DEEZER_PICTURE.match(picture):
+        return None
+    return f"https://cdn-images.dzcdn.net/images/{kind}/{picture}/1000x1000-000000-80-0-0.jpg"
+
+
 def deezer_list(kind, item_id):
     item = deezer(f"{kind}/{item_id}")
     tracks = deezer(f"{kind}/{item_id}/tracks?limit=500").get("data") or []
-    songs = [song(track.get("title"), (track.get("artist") or {}).get("name"), item.get("title"))
+    songs = [song(track.get("title"), (track.get("artist") or {}).get("name"), item.get("title"),
+                  duration=track.get("duration"))
              for track in tracks if isinstance(track, dict) and track.get("title")]
-    return release(item.get("title"), songs, cover(item.get("cover_xl") or item.get("picture_xl")))
+    picture = deezer_picture(item, "cover" if kind == "album" else item.get("picture_type"))
+    return release(item.get("title"), songs, cover(item.get("cover_xl") or item.get("picture_xl") or picture))
 
 
 def deezer_track(item_id):
     track = deezer(f"track/{item_id}")
     album = track.get("album") or {}
-    return song(track.get("title"), (track.get("artist") or {}).get("name"), album.get("title"), cover(album.get("cover_xl")))
+    picture = deezer_picture(album, "cover") or deezer_picture(track, "cover")
+    return song(track.get("title"), (track.get("artist") or {}).get("name"), album.get("title"),
+                cover(album.get("cover_xl") or picture), track.get("duration"))
 
 
 def lookup(url):
@@ -139,10 +172,10 @@ def lookup(url):
     raise LookupError("this link can't be read")
 
 
-def patch(target, spotify_first):
+def patch(target, spotify_first, tracks):
     original = target.from_url
 
-    def from_url(url, *args, **kwargs):
+    def find(url, *args, **kwargs):
         if spotify_first and SPOTIFY.match(url):
             try:
                 return original(url, *args, **kwargs)
@@ -150,7 +183,95 @@ def patch(target, spotify_first):
                 print(f"   Spotify did not answer ({type(error).__name__}), so the details come from its public page.")
         return lookup(url)
 
+    def from_url(url, *args, **kwargs):
+        item = find(url, *args, **kwargs)
+        tracks[:] = getattr(item, "songs", None) or [item]
+        return item
+
     target.from_url = staticmethod(from_url)
+
+
+def named(text):
+    words = ["".join(letter if letter.isascii() else r"\w" for letter in word) for word in re.findall(r"\w+", text or "")]
+    return r"(?i)\b" + r"\W*".join(words) + r"\b" if words else None
+
+
+def wanted(track):
+    length = seconds(getattr(track, "duration", None))
+    if not length:
+        return []
+    right = f"duration>={int(length * SHORTEST)} & duration<={int(length * LONGEST) + LENGTH_SLACK}"
+    title, artist = named(TITLE_END.split(track.name or "")[0]), named(track.artist)
+    if not title or not artist:
+        return [f"playlist_index=1 & {right}"]
+    song, own = f"title~='{title}'", f"channel~='{artist}'"
+    return [f"{rule} & {right}" for rule in (
+        f"playlist_index=1 & {song}", f"playlist_index=1 & {own}", f"{song} & title~='{artist}'", f"{song} & {own}")]
+
+
+def right_songs(tracks):
+    original = subprocess.check_call
+
+    def check_call(command, *args, **kwargs):
+        search = next((part for part in command if part.startswith("ytsearch1:")), None)
+        place = next((part for part in command if part.endswith(".%(ext)s")), None)
+        number = re.search(r"temp_([0-9]+)\.%\(ext\)s$", place or "")
+        rules = wanted(tracks[int(number[1])]) if number and int(number[1]) < len(tracks) else []
+        if not search or not rules:
+            return original(command, *args, **kwargs)
+        wider = [f"ytsearch{RESULTS}:{search.partition(':')[2]}" if part is search else part for part in command]
+        filters = [part for rule in rules for part in ("--match-filters", rule)]
+        try:
+            original([*wider, *filters, "--max-downloads", "1"], *args, **kwargs)
+        except subprocess.CalledProcessError as error:
+            if error.returncode != ENOUGH:
+                raise
+        if not os.path.exists(place.replace("%(ext)s", "mp3")):
+            raise LookupError("no recording of the right length was found")
+        return 0
+
+    subprocess.check_call = check_call
+
+
+def steady_covers():
+    original = urllib.request.urlopen
+
+    def urlopen(request, *args, **kwargs):
+        url = request.full_url if isinstance(request, urllib.request.Request) else str(request)
+        if not cover(url):
+            return original(request, *args, **kwargs)
+        if len(args) < 2:
+            kwargs.setdefault("timeout", TIMEOUT)
+        for wait in COVER_WAITS:
+            try:
+                return original(request, *args, **kwargs)
+            except urllib.error.HTTPError as error:
+                if error.code < 500 and error.code != 429:
+                    raise
+            except (urllib.error.URLError, TimeoutError):
+                pass
+            time.sleep(wait)
+        return original(request, *args, **kwargs)
+
+    urllib.request.urlopen = urlopen
+
+
+def hold_start():
+    import fcntl
+
+    handle = open(START_LOCK, "a")
+    fcntl.flock(handle, fcntl.LOCK_EX)
+    original = os.makedirs
+
+    def makedirs(path, *args, **kwargs):
+        result = original(path, *args, **kwargs)
+        if not handle.closed and os.path.dirname(os.path.abspath(path)) == WORK_ROOT:
+            time.sleep(1.1)
+            handle.close()
+        return result
+
+    os.makedirs = makedirs
+    return handle
 
 
 def run(query, owner, spotify_first):
@@ -161,8 +282,12 @@ def run(query, owner, spotify_first):
     except ImportError:
         print("FAILURE: The downloader is missing a library.")
         return
+    tracks = []
     for target in (Album, Playlist, Song):
-        patch(target, spotify_first)
+        patch(target, spotify_first, tracks)
+    right_songs(tracks)
+    steady_covers()
+    hold_start()
     sys.argv = [DOWNLOADER, query, owner]
     runpy.run_path(DOWNLOADER, run_name="__main__")
 
@@ -199,7 +324,8 @@ def main():
 
     try:
         with subprocess.Popen([sys.executable, os.path.abspath(__file__), "--run", query, owner, first],
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=environment) as child:
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=environment,
+                              preexec_fn=lambda: os.nice(NICENESS)) as child:
             for line in child.stdout:
                 if line:
                     chunk(line.decode("utf-8", "replace"))

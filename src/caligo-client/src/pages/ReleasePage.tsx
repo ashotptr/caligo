@@ -9,8 +9,9 @@ import { catalogError, formatDay, formatDuration, statusOf } from '../catalog';
 import AboutBlock from '../components/AboutBlock';
 import BackLink from '../components/BackLink';
 import DetailHeader from '../components/DetailHeader';
+import AddToStation from '../components/AddToStation';
+import ReleaseArtistsEditor from '../components/ReleaseArtistsEditor';
 import RemoveReleaseDialog from '../components/RemoveReleaseDialog';
-import RotationButton from '../components/RotationButton';
 import TrackList from '../components/TrackList';
 import { mixtapeFolder } from '../ml';
 import { useAuth, useToast } from '../store/hooks';
@@ -97,6 +98,8 @@ const ReleasePage = ({ kind }: { kind: 'album' | 'single' }) => {
         </p>
       </DetailHeader>
 
+      {release.addedBy && <p className="post-meta">{`Added by ${release.addedBy}`}</p>}
+
       {release.description && <p className="content-description">{release.description}</p>}
 
       <AboutBlock info={info} showSummary={!release.description} />
@@ -113,7 +116,10 @@ const ReleasePage = ({ kind }: { kind: 'album' | 'single' }) => {
 
       {hasRole('Admin') && (
         <>
-          <RotationButton albumId={kind === 'album' ? releaseId : undefined} singleId={kind === 'single' ? releaseId : undefined} />
+          {mixtapeFolder(release.coverUri) && (
+            <ReleaseArtistsEditor kind={kind} id={releaseId} artists={release.artists.map(artist => artist.name)} />
+          )}
+          <AddToStation albumId={kind === 'album' ? releaseId : undefined} singleId={kind === 'single' ? releaseId : undefined} />
           <div className="album-actions">
             <button type="button" className="link-button danger" onClick={() => setRemoving(true)}>Remove this {kind}</button>
           </div>
