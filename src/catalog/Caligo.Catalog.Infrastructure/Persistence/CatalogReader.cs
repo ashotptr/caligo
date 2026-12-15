@@ -35,14 +35,7 @@ namespace Caligo.Catalog.Infrastructure.Persistence
                 query = query.Where(r => !hidden.Contains(r.ContentId));
             }
 
-            query = kind switch
-            {
-                ContentKinds.Movie => query.Where(r => r.IsMovie),
-                ContentKinds.Episode => query.Where(r => r.IsEpisode),
-                ContentKinds.Song => query.Where(r => r.IsSong),
-                ContentKinds.Other => query.Where(r => !r.IsMovie && !r.IsEpisode && !r.IsSong),
-                _ => query
-            };
+            query = OfKind(query, kind);
 
             if (genreId is { } genre)
             {
@@ -988,12 +981,34 @@ namespace Caligo.Catalog.Infrastructure.Persistence
                 await AddedByAsync(null, singleId, cancellationToken));
         }
 
-        public async Task<IReadOnlyList<NamedDto>> GetGenresAsync(CancellationToken cancellationToken = default) =>
-            await _db.Genres.AsNoTracking()
+        public async Task<IReadOnlyList<NamedDto>> GetGenresAsync(string? kind = null, CancellationToken cancellationToken = default)
+        {
+            var rows = OfKind(_db.Rows(), kind);
+            var hidden = (await _viewer.HiddenAsync(cancellationToken)).ContentIds;
+
+            if (hidden.Count > 0)
+            {
+                rows = rows.Where(r => !hidden.Contains(r.ContentId));
+            }
+
+            var used = rows.Select(r => r.ContentId);
+
+            return await _db.Genres.AsNoTracking()
+                .Where(g => _db.ContentGenres.Any(cg => cg.GenreId == g.GenreId && used.Contains(cg.ContentId)))
                 .OrderBy(g => g.Name)
                 .ThenBy(g => g.GenreId)
                 .Select(g => new NamedDto(g.GenreId, g.Name))
                 .ToListAsync(cancellationToken);
+        }
+
+        private static IQueryable<ContentRow> OfKind(IQueryable<ContentRow> query, string? kind) => kind switch
+        {
+            ContentKinds.Movie => query.Where(r => r.IsMovie),
+            ContentKinds.Episode => query.Where(r => r.IsEpisode),
+            ContentKinds.Song => query.Where(r => r.IsSong),
+            ContentKinds.Other => query.Where(r => !r.IsMovie && !r.IsEpisode && !r.IsSong),
+            _ => query
+        };
 
         public async Task<IReadOnlyList<NamedDto>> GetLanguagesAsync(CancellationToken cancellationToken = default) =>
             await _db.Languages.AsNoTracking()

@@ -157,6 +157,23 @@ public class ReleaseFiltersTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TheGenreList_ForSongs_HasOnlyTheGenresSongsUse()
+    {
+        await SeedAsync();
+        await using var db = Context();
+        var reader = new CatalogReader(db, new Viewer());
+
+        var songs = await reader.GetGenresAsync(ContentKinds.Song);
+        var all = await reader.GetGenresAsync();
+        var used = await db.ContentGenres.Select(cg => cg.GenreId).Distinct().ToListAsync();
+
+        Assert.Equal(new[] { "Jazz", "Rock" }, songs.Select(g => g.Name));
+        Assert.Contains(all, g => g.Name == "Rock");
+        Assert.True(all.Count > songs.Count);
+        Assert.All(all, g => Assert.Contains(g.Id, used));
+    }
+
+    [Fact]
     public async Task TheChoices_CountOnlyWhatIsThere()
     {
         await SeedAsync();

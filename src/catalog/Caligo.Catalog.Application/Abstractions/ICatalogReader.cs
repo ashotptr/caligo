@@ -54,7 +54,7 @@ public interface ICatalogReader
 
     Task<SongMatchDto?> FindSongAsync(string artist, string title, CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<NamedDto>> GetGenresAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<NamedDto>> GetGenresAsync(string? kind = null, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<NamedDto>> GetLanguagesAsync(CancellationToken cancellationToken = default);
 }

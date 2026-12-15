@@ -14,7 +14,7 @@ const CatalogPage = () => {
   const genreId = params.get('genreId') ?? '';
   const activeQuery = params.get('query') ?? '';
 
-  const { data: genres = [] } = useGetGenresQuery();
+  const { data: genres = [] } = useGetGenresQuery((kind || undefined) as ContentKind | undefined);
   const list = useGetContentListInfiniteQuery({
     kind: (kind || undefined) as ContentKind | undefined,
     genreId: genreId || undefined,

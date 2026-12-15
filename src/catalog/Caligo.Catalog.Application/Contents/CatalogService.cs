@@ -138,8 +138,8 @@ public class CatalogService
         return match is null ? Result<SongMatchDto>.NotFound() : Result<SongMatchDto>.Ok(match);
     }
 
-    public Task<IReadOnlyList<NamedDto>> GetGenresAsync(CancellationToken cancellationToken = default) =>
-        _catalog.GetGenresAsync(cancellationToken);
+    public Task<IReadOnlyList<NamedDto>> GetGenresAsync(string? kind = null, CancellationToken cancellationToken = default) =>
+        _catalog.GetGenresAsync(ContentKinds.IsKnown(kind) ? kind : null, cancellationToken);
 
     public Task<IReadOnlyList<NamedDto>> GetLanguagesAsync(CancellationToken cancellationToken = default) =>
         _catalog.GetLanguagesAsync(cancellationToken);

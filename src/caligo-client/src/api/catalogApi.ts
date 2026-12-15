@@ -53,8 +53,8 @@ export const ANIME_GENRE = 'anime';
 
 export const catalogApi = caligoApi.injectEndpoints({
   endpoints: build => ({
-    getGenres: build.query<Named[], void>({
-      query: () => '/api/genres',
+    getGenres: build.query<Named[], ContentKind | undefined>({
+      query: kind => (kind ? { url: '/api/genres', params: { kind } } : '/api/genres'),
       keepUnusedDataFor: 3600
     }),
 

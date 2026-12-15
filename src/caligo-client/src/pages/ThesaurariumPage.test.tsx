@@ -79,8 +79,8 @@ describe('ThesaurariumPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Anime scores' }));
 
     expect(await screen.findByRole('button', { name: 'Anime scores', pressed: true })).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByText('Record')).not.toBeInTheDocument());
-    expect(screen.getByText('Reze Arc')).toBeInTheDocument();
+    expect(await screen.findByText('Reze Arc')).toBeInTheDocument();
+    expect(screen.queryByText('Record')).not.toBeInTheDocument();
   });
 
   it('shows no chip while no album is an anime score', async () => {
@@ -98,8 +98,8 @@ describe('ThesaurariumPage', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'From listeners' }));
 
-    await waitFor(() => expect(screen.queryByText('Record')).not.toBeInTheDocument());
-    expect(screen.getByText('Their Pick')).toBeInTheDocument();
+    expect(await screen.findByText('Their Pick')).toBeInTheDocument();
+    expect(screen.queryByText('Record')).not.toBeInTheDocument();
     expect(screen.getByText(/From a listener/)).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Added by' })).not.toBeInTheDocument();
     expect(asked).toContain('added=others');
@@ -122,8 +122,8 @@ describe('ThesaurariumPage', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'New releases' }));
 
-    await waitFor(() => expect(screen.queryByText('Record')).not.toBeInTheDocument());
-    expect(screen.getByText('Fresh Out')).toBeInTheDocument();
+    expect(await screen.findByText('Fresh Out')).toBeInTheDocument();
+    expect(screen.queryByText('Record')).not.toBeInTheDocument();
     expect(screen.getByText(/3 songs · New release$/)).toBeInTheDocument();
     expect(asked).toContain('added=new');
     expect(screen.getByRole('button', { name: 'Curated' })).toBeInTheDocument();

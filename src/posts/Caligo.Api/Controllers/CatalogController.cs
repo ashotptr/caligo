@@ -92,8 +92,8 @@ public class CatalogController : ApiControllerBase
         Respond(await _catalog.FindSongAsync(artist, title, cancellationToken));
 
     [HttpGet("genres")]
-    public async Task<IActionResult> GetGenres(CancellationToken cancellationToken) =>
-        Ok(await _catalog.GetGenresAsync(cancellationToken));
+    public async Task<IActionResult> GetGenres([FromQuery] string? kind, CancellationToken cancellationToken) =>
+        Ok(await _catalog.GetGenresAsync(kind, cancellationToken));
 
     [HttpGet("languages")]
     public async Task<IActionResult> GetLanguages(CancellationToken cancellationToken) =>
