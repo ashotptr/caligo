@@ -74,6 +74,8 @@ namespace Caligo.Catalog.Infrastructure.Persistence
         public DbSet<MusicRemovalItem> MusicRemovalItems => Set<MusicRemovalItem>();
         public DbSet<MusicRequest> MusicRequests => Set<MusicRequest>();
         public DbSet<RadioStation> RadioStations => Set<RadioStation>();
+        public DbSet<SongPlays> SongPlays => Set<SongPlays>();
+        public DbSet<ReleaseFacts> ReleaseFacts => Set<ReleaseFacts>();
         public DbSet<RadioStationSong> RadioStationSongs => Set<RadioStationSong>();
         public DbSet<MusicLicence> MusicLicences => Set<MusicLicence>();
         public DbSet<MusicArtistWatch> MusicArtistWatches => Set<MusicArtistWatch>();
@@ -255,6 +257,18 @@ namespace Caligo.Catalog.Infrastructure.Persistence
             {
                 song.ToTable("radiostationsong").HasKey(e => new { e.StationId, e.SongId });
                 song.Property(e => e.AddedAt).HasColumnType(Timestamp);
+            });
+
+            model.Entity<SongPlays>(plays =>
+            {
+                plays.ToTable("songplays").HasKey(e => e.SongId);
+                plays.Property(e => e.CheckedAt).HasColumnType(Timestamp);
+            });
+
+            model.Entity<ReleaseFacts>(facts =>
+            {
+                facts.ToTable("releasefacts").HasKey(e => new { e.Kind, e.ReleaseId });
+                facts.Property(e => e.CheckedAt).HasColumnType(Timestamp);
             });
 
             model.Entity<MusicRequest>(request =>

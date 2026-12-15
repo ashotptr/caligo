@@ -450,5 +450,188 @@ class CgiTests(unittest.TestCase):
         popen.assert_not_called()
 
 
+
+SONG = b"s" * 145
+
+
+class AgainTests(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.album = Path(self.root, "public_html", "mixtape", "panchiko-chimera")
+        self.album.mkdir(parents=True)
+        self.metadata = self.album / "metadata.json"
+        self.metadata.write_text(json.dumps({"albumTitle": "Chimera", "albumArtist": "Panchiko", "tracks": [
+            {"file": "glazing.mp3", "title": "Glazing"}, {"file": "chimera.mp3", "title": "Chimera"}]}, indent=4))
+        (self.album / "glazing.mp3").write_bytes(b"two hours")
+        os.utime(self.metadata, (1_000_000, 1_000_000))
+        self.calls, self.code, self.saves = [], fetcher.ENOUGH, True
+
+        def check_call(command, *args, **kwargs):
+            self.calls.append(command)
+            if self.saves:
+                Path(command[command.index("-o") + 1].replace("%(ext)s", "mp3")).write_bytes(SONG)
+            if self.code:
+                raise subprocess.CalledProcessError(self.code, command)
+            return 0
+
+        for patcher in (mock.patch.object(subprocess, "check_call", check_call),
+                        mock.patch.object(fetcher, "WORK_ROOT", str(Path(self.root, "work"))),
+                        mock.patch.object(fetcher, "tag"),
+                        mock.patch.object(fetcher, "length", side_effect=lambda path: len(Path(path).read_bytes()))):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.root)
+
+    def again(self, **changes):
+        entry = {"folder": "panchiko-chimera", "file": "glazing.mp3", "title": "Glazing", "artist": "Panchiko",
+                 "seconds": 145}
+        entry.update(changes)
+        return fetcher.again(entry)
+
+    def test_a_song_of_the_wrong_length_is_fetched_again_under_its_own_name(self):
+        self.assertEqual("REPLACED panchiko-chimera/glazing.mp3: 9 s -> 145 s", self.again())
+
+        self.assertEqual(SONG, (self.album / "glazing.mp3").read_bytes())
+        self.assertEqual(["glazing.mp3", "metadata.json"], sorted(p.name for p in self.album.iterdir()))
+        command = self.calls[0]
+        self.assertIn("ytsearch10:Panchiko - Glazing Audio", command)
+        self.assertEqual(fetcher.wanted(fetcher.song("Glazing", "Panchiko", duration=145)),
+                         [part for before, part in zip(command, command[1:]) if before == "--match-filters"])
+        self.assertEqual("1", command[command.index("--max-downloads") + 1])
+        self.assertIn("--ignore-errors", command)
+        self.assertGreater(self.metadata.stat().st_mtime, 1_000_000)
+        self.assertEqual([], list(Path(self.root, "work").iterdir()))
+
+    def test_the_old_file_stays_when_nothing_of_the_right_length_is_found(self):
+        self.code, self.saves = 0, False
+
+        self.assertEqual("KEPT panchiko-chimera/glazing.mp3: no recording of the right length was found", self.again())
+        self.assertEqual(b"two hours", (self.album / "glazing.mp3").read_bytes())
+
+        self.assertEqual(["ytsearch10:Panchiko - Glazing Audio", "ytsearch10:Panchiko Glazing", "scsearch10:Panchiko Glazing"],
+                         [command[1] for command in self.calls])
+
+        self.code = 1
+        self.assertEqual("KEPT panchiko-chimera/glazing.mp3: the download failed (1)", self.again())
+        self.assertEqual(b"two hours", (self.album / "glazing.mp3").read_bytes())
+        self.assertEqual(1_000_000, self.metadata.stat().st_mtime)
+
+    def test_a_plain_search_is_tried_when_the_first_finds_nothing(self):
+        def check_call(command, *args, **kwargs):
+            self.calls.append(command)
+            if command[1] == "ytsearch10:Panchiko Glazing":
+                Path(command[command.index("-o") + 1].replace("%(ext)s", "mp3")).write_bytes(SONG)
+            return 0
+
+        with mock.patch.object(subprocess, "check_call", check_call):
+            self.assertEqual("REPLACED panchiko-chimera/glazing.mp3: 9 s -> 145 s", self.again())
+
+        self.assertEqual(["ytsearch10:Panchiko - Glazing Audio", "ytsearch10:Panchiko Glazing"],
+                         [command[1] for command in self.calls])
+
+    def test_a_failed_search_still_tries_the_plain_one(self):
+        def check_call(command, *args, **kwargs):
+            self.calls.append(command)
+            if command[1] == "ytsearch10:Panchiko Glazing":
+                Path(command[command.index("-o") + 1].replace("%(ext)s", "mp3")).write_bytes(SONG)
+                raise subprocess.CalledProcessError(fetcher.ENOUGH, command)
+            raise subprocess.CalledProcessError(1, command)
+
+        with mock.patch.object(subprocess, "check_call", check_call):
+            self.assertEqual("REPLACED panchiko-chimera/glazing.mp3: 9 s -> 145 s", self.again())
+
+        self.assertEqual(2, len(self.calls))
+
+    def test_a_file_left_by_a_failed_download_is_not_used(self):
+        def check_call(command, *args, **kwargs):
+            self.calls.append(command)
+            if command[1] == "ytsearch10:Panchiko - Glazing Audio":
+                Path(command[command.index("-o") + 1].replace("%(ext)s", "mp3")).write_bytes(b"half")
+                raise subprocess.CalledProcessError(1, command)
+            return 0
+
+        with mock.patch.object(subprocess, "check_call", check_call):
+            self.assertEqual("KEPT panchiko-chimera/glazing.mp3: the download failed (1)", self.again())
+
+        self.assertEqual(b"two hours", (self.album / "glazing.mp3").read_bytes())
+        self.assertEqual(1_000_000, self.metadata.stat().st_mtime)
+
+    def test_soundcloud_is_tried_when_youtube_has_nothing(self):
+        def check_call(command, *args, **kwargs):
+            self.calls.append(command)
+            if command[1].startswith("scsearch10:"):
+                Path(command[command.index("-o") + 1].replace("%(ext)s", "mp3")).write_bytes(SONG)
+            return 0
+
+        with mock.patch.object(subprocess, "check_call", check_call):
+            self.assertEqual("REPLACED panchiko-chimera/glazing.mp3: 9 s -> 145 s", self.again())
+
+        self.assertEqual("scsearch10:Panchiko Glazing", self.calls[-1][1])
+        self.assertEqual(3, len(self.calls))
+        rules = fetcher.wanted(fetcher.song("Glazing", "Panchiko", duration=145))
+        self.assertEqual(rules[1:], [part for before, part in zip(self.calls[-1], self.calls[-1][1:]) if before == "--match-filters"])
+        self.assertTrue(all("Panchiko" in rule for rule in rules[1:]))
+
+    def test_a_download_shorter_than_the_song_is_not_used(self):
+        def check_call(command, *args, **kwargs):
+            self.calls.append(command)
+            Path(command[command.index("-o") + 1].replace("%(ext)s", "mp3")).write_bytes(b"p" * 30)
+            raise subprocess.CalledProcessError(fetcher.ENOUGH, command)
+
+        with mock.patch.object(subprocess, "check_call", check_call):
+            self.assertEqual("KEPT panchiko-chimera/glazing.mp3: no recording of the right length was found", self.again())
+
+        self.assertEqual(b"two hours", (self.album / "glazing.mp3").read_bytes())
+        self.assertEqual(3, len(self.calls))
+
+    def test_a_missing_song_is_added_at_its_place_in_the_album(self):
+        result = self.again(file="zinc-spark.mp3", title="Zinc Spark", seconds=175, position=1)
+
+        self.assertEqual("ADDED panchiko-chimera/zinc-spark.mp3: 145 s", result)
+        self.assertEqual(["Glazing", "Zinc Spark", "Chimera"],
+                         [track["title"] for track in json.loads(self.metadata.read_text())["tracks"]])
+        self.assertEqual("SKIPPED panchiko-chimera/zinc-spark.mp3: already there",
+                         self.again(file="zinc-spark.mp3", title="Zinc Spark", seconds=175, position=1))
+
+    def test_what_is_not_a_song_of_the_library_is_left_alone(self):
+        for changes in ({"folder": ".."}, {"folder": "a/b"}, {"file": "metadata.json"}, {"title": ""},
+                        {"artist": None}, {"file": "missing.mp3"}, {"folder": "no-such-album"}, {"seconds": 0}):
+            self.assertTrue(self.again(**changes).startswith("SKIPPED"), changes)
+
+        self.assertEqual([], self.calls)
+        self.assertEqual(b"two hours", (self.album / "glazing.mp3").read_bytes())
+
+    def test_a_file_that_cannot_be_replaced_stays_as_it_was(self):
+        replace = os.replace
+
+        def busy(source, target):
+            if str(target).endswith(".mp3"):
+                raise PermissionError(13, "Permission denied")
+            return replace(source, target)
+
+        with mock.patch.object(os, "replace", busy):
+            self.assertEqual("KEPT panchiko-chimera/glazing.mp3: the file could not be replaced (Permission denied)",
+                             self.again())
+
+        self.assertEqual(["glazing.mp3", "metadata.json"], sorted(p.name for p in self.album.iterdir()))
+        self.assertEqual(b"two hours", (self.album / "glazing.mp3").read_bytes())
+        self.assertEqual(1_000_000, self.metadata.stat().st_mtime)
+
+    def test_one_song_that_breaks_does_not_stop_the_rest(self):
+        entries = [{"folder": "panchiko-chimera", "file": "glazing.mp3"}, "not an entry",
+                   {"folder": "panchiko-chimera", "file": "chimera.mp3"}]
+        printed = io.StringIO()
+        with mock.patch.object(fetcher, "again", side_effect=[ValueError("broken"), "SKIPPED the last one"]), \
+                mock.patch.object(os, "nice", create=True), mock.patch.dict(os.environ), \
+                mock.patch.object(sys, "stdin", io.StringIO(json.dumps(entries))), \
+                contextlib.redirect_stdout(printed):
+            fetcher.again_all()
+
+        self.assertEqual(["KEPT panchiko-chimera/glazing.mp3: ValueError",
+                          "SKIPPED: an entry needs folder, file, title and artist", "SKIPPED the last one"],
+                         printed.getvalue().splitlines())
+
+
 if __name__ == "__main__":
     unittest.main()

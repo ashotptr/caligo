@@ -24,6 +24,10 @@ usage: bash deploy/music/music.sh <dev|prod> <command>
                      set the real artists of an album or single, one per line
   backup <folder>    copy all music into that folder with every name kept,
                      only new files after the first time
+  again < list.json  download songs again that are the wrong recording, with the
+                     length and name check, keeping each file's name; an entry has
+                     folder, file, title, artist and seconds, and position to add
+                     a song the album is missing
 EOF
     exit 1
 }
@@ -81,6 +85,10 @@ case "$action" in
     set-artists)
         [ "$#" -eq 4 ] || usage
         api set-artists "$3" "$4"
+        ;;
+    again)
+        [ "$#" -eq 2 ] || usage
+        compose exec -T caligo venv/bin/python3 cgi_bin/album_fetch --again
         ;;
     backup)
         [ "$#" -eq 3 ] || usage

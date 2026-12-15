@@ -12,6 +12,7 @@ import type {
   Named,
   PagedResult,
   ReleaseDetail,
+  ReleaseFilterChoices,
   ReleaseSummary,
   SeriesDetail,
   SeriesSummary,
@@ -24,7 +25,13 @@ export interface ContentListArgs {
   query?: string;
 }
 
-export type AddedFilter = 'mine' | 'others';
+export type AddedFilter = 'mine' | 'others' | 'new';
+
+export type ReleaseKind = 'album' | 'single';
+
+export type ReleaseSort = 'added' | 'newest' | 'oldest' | 'plays';
+
+export type ArtistSort = 'songs' | 'plays';
 
 export interface ReleaseListArgs {
   query?: string;
@@ -32,6 +39,14 @@ export interface ReleaseListArgs {
   genre?: string;
   added?: AddedFilter;
   addedBy?: string;
+  kind?: ReleaseKind;
+  decade?: number;
+  sort?: ReleaseSort;
+}
+
+export interface ArtistListArgs {
+  query?: string;
+  sort?: ArtistSort;
 }
 
 export const ANIME_GENRE = 'anime';
@@ -119,6 +134,11 @@ export const catalogApi = caligoApi.injectEndpoints({
       providesTags: ['Releases']
     }),
 
+    getReleaseFilters: build.query<ReleaseFilterChoices, void>({
+      query: () => '/api/releases/filters',
+      providesTags: ['Releases']
+    }),
+
     getReleaseArtists: build.query<Named[], void>({
       query: () => '/api/releases/artists',
       providesTags: ['Releases']
@@ -134,14 +154,14 @@ export const catalogApi = caligoApi.injectEndpoints({
       invalidatesTags: (_result, error) => (error ? [] : ['Releases', 'ContentList', 'Content'])
     }),
 
-    getArtists: build.infiniteQuery<PagedResult<ArtistSummary>, string, string | null>({
+    getArtists: build.infiniteQuery<PagedResult<ArtistSummary>, ArtistListArgs, string | null>({
       infiniteQueryOptions: {
         initialPageParam: null,
         getNextPageParam: lastPage => lastPage.nextCursor ?? undefined
       },
       query: ({ queryArg, pageParam }) => ({
         url: '/api/artists',
-        params: { query: queryArg || undefined, cursor: pageParam ?? undefined }
+        params: { query: queryArg.query || undefined, sort: queryArg.sort, cursor: pageParam ?? undefined }
       }),
       providesTags: ['Artists']
     }),
@@ -190,6 +210,7 @@ export const {
   useQueueMediaMutation,
   useSetCastPaymentMutation,
   useGetReleasesInfiniteQuery,
+  useGetReleaseFiltersQuery,
   useGetReleaseArtistsQuery,
   useGetReleaseQuery,
   useSetAnimeScoreMutation,

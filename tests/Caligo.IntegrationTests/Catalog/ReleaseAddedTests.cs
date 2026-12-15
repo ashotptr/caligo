@@ -76,7 +76,7 @@ public class ReleaseAddedTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ForTheOwner_MineIsOnlyTheirOwn_AndCurationIsSomeoneElse_WhileListenersStillSeeItAsCurated()
+    public async Task NewReleases_AreTheirOwnGroup_ForTheOwnerAndForEveryoneElse()
     {
         await using (var db = Context())
         {
@@ -85,7 +85,8 @@ public class ReleaseAddedTests : IAsyncLifetime
                 Release("old", "Old Record"),
                 Release("mine", "My Record"),
                 Release("curated", "Curated Record"),
-                Release("listener", "Listener Record")
+                Release("listener", "Listener Record"),
+                Release("both", "Both Record")
             }, Array.Empty<string>()));
 
             var albums = await db.Albums.ToDictionaryAsync(album => album.Title, album => album.AlbumId);
@@ -95,7 +96,9 @@ public class ReleaseAddedTests : IAsyncLifetime
                      {
                          ("My Record", Owner, "owner"),
                          ("Curated Record", MusicRequest.Curator, "owner"),
-                         ("Listener Record", "listener-id", "levon")
+                         ("Listener Record", "listener-id", "levon"),
+                         ("Both Record", MusicRequest.Curator, "owner"),
+                         ("Both Record", "listener-id", "levon")
                      })
             {
                 db.MusicRequests.Add(new MusicRequest
@@ -108,16 +111,24 @@ public class ReleaseAddedTests : IAsyncLifetime
             await db.SaveChangesAsync();
         }
 
-        Assert.Equal(new[] { "My Record", "Old Record" }, (await ReleasesAsync(true, ReleaseAdded.Mine)).Select(r => r.Title));
+        foreach (var administrator in new[] { true, false })
+        {
+            Assert.Equal(new[] { "My Record", "Old Record" }, (await ReleasesAsync(administrator, ReleaseAdded.Mine)).Select(r => r.Title));
+            Assert.Equal(new[] { "Curated Record" }, (await ReleasesAsync(administrator, ReleaseAdded.NewReleases)).Select(r => r.Title));
+            Assert.Equal(new[] { "Both Record", "Listener Record" }, (await ReleasesAsync(administrator, ReleaseAdded.Others)).Select(r => r.Title));
+        }
 
-        var others = await ReleasesAsync(true, ReleaseAdded.Others);
-        Assert.Equal(new[] { "Curated Record", "Listener Record" }, others.Select(r => r.Title));
-        Assert.Equal((false, ReleaseAdded.CurationName), (others[0].Curated, others[0].AddedBy));
-        Assert.Equal((false, "levon"), (others[1].Curated, others[1].AddedBy));
+        var all = await ReleasesAsync(true, "");
+        Assert.Equal((false, true, ReleaseAdded.CurationName), (all[1].Curated, all[1].NewRelease, all[1].AddedBy));
+        Assert.Equal((false, false, "levon"), (all[0].Curated, all[0].NewRelease, all[0].AddedBy));
+        Assert.Equal((true, false), (all[3].Curated, all[3].NewRelease));
 
-        var curated = await ReleasesAsync(false, ReleaseAdded.Mine);
-        Assert.Equal(new[] { "Curated Record", "My Record", "Old Record" }, curated.Select(r => r.Title));
-        Assert.Equal((true, (string?)null), (curated[0].Curated, curated[0].AddedBy));
-        Assert.Equal(new[] { "Listener Record" }, (await ReleasesAsync(false, ReleaseAdded.Others)).Select(r => r.Title));
+        var seen = await ReleasesAsync(false, "");
+        Assert.Equal((false, true, (string?)null), (seen[1].Curated, seen[1].NewRelease, seen[1].AddedBy));
+        Assert.Equal((false, false, (string?)null), (seen[0].Curated, seen[0].NewRelease, seen[0].AddedBy));
+
+        await using var reader = Context();
+        var filters = await new CatalogReader(reader, new Viewer(false)).GetReleaseFiltersAsync();
+        Assert.Equal((1, 2), (filters.NewReleases, filters.Listeners));
     }
 }

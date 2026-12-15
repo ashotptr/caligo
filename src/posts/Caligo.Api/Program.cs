@@ -175,6 +175,9 @@ builder.Services.AddScoped<IMusicRequesters, IdentityMusicRequesters>();
 builder.Services.AddHttpClient<ISpotifyCatalog, Caligo.Catalog.Infrastructure.Music.SpotifyCatalog>(http => http.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddHttpClient<IJamendoCatalog, Caligo.Catalog.Infrastructure.Music.JamendoCatalog>(http => http.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddHttpClient<IDeezerCatalog, Caligo.Catalog.Infrastructure.Music.DeezerCatalog>(http => http.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddHttpClient<ISongPlaysSource, Caligo.Catalog.Infrastructure.Music.LastFmPlays>(http => http.Timeout = TimeSpan.FromSeconds(20))
+    .RemoveAllLoggers();
+builder.Services.AddHostedService<SongFactsService>();
 builder.Services.AddHostedService<MusicWorkerService>();
 builder.Services.AddHostedService<SubscriptionRenewalService>();
 builder.Services.Configure<ChatOptions>(builder.Configuration.GetSection(ChatOptions.SectionName));

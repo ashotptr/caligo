@@ -83,11 +83,12 @@ public class CatalogService
         Found(_catalog.GetActorAsync(actorId, cancellationToken));
 
     public Task<PagedResult<ArtistSummaryDto>> GetArtistsAsync(
-        string? search, string? cursor, int limit, CancellationToken cancellationToken = default) =>
+        string? search, string? cursor, int limit, string? sort = null, CancellationToken cancellationToken = default) =>
         _catalog.GetArtistsAsync(
             Normalize(search),
             int.TryParse(cursor, NumberStyles.None, CultureInfo.InvariantCulture, out var offset) ? offset : 0,
             Math.Clamp(limit, 1, MaxPageSize),
+            ArtistSorts.Parse(sort),
             cancellationToken);
 
     public Task<Result<ArtistDetailDto>> GetArtistAsync(int artistId, CancellationToken cancellationToken = default) =>
@@ -99,7 +100,7 @@ public class CatalogService
 
     public Task<PagedResult<ReleaseSummaryDto>> GetReleasesAsync(
         string? search, int? artistId, string? genre, string? cursor, int limit, string? added = null, string? addedBy = null,
-        CancellationToken cancellationToken = default) =>
+        string? kind = null, int? decade = null, string? sort = null, CancellationToken cancellationToken = default) =>
         _catalog.GetReleasesAsync(
             Normalize(search),
             artistId,
@@ -108,7 +109,11 @@ public class CatalogService
             Math.Clamp(limit, 1, MaxPageSize),
             ReleaseAdded.Parse(added),
             Normalize(addedBy),
+            ReleaseFilters.Parse(kind, decade, sort),
             cancellationToken);
+
+    public Task<ReleaseFiltersDto> GetReleaseFiltersAsync(CancellationToken cancellationToken = default) =>
+        _catalog.GetReleaseFiltersAsync(cancellationToken);
 
     public Task<IReadOnlyList<NamedDto>> GetReleaseArtistsAsync(CancellationToken cancellationToken = default) =>
         _catalog.GetReleaseArtistsAsync(cancellationToken);

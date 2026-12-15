@@ -144,6 +144,7 @@ const ReleasePage = ({ kind }: { kind: 'album' | 'single' }) => {
           cover={release.coverUri}
           download={release.title}
           sounds={sounds}
+          rankable
         />
       </section>
     </article>

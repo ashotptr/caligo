@@ -247,7 +247,7 @@ public class ThesaurariumServiceTests
     {
         var catalog = new Mock<ICatalogReader>();
 
-        catalog.Setup(c => c.GetReleasesAsync(null, 4, null, offset, CatalogService.MaxPageSize, null, null, It.IsAny<CancellationToken>()))
+        catalog.Setup(c => c.GetReleasesAsync(null, 4, null, offset, CatalogService.MaxPageSize, null, null, new ReleaseFilters(null, null, null), It.IsAny<CancellationToken>()))
                .ReturnsAsync(new PagedResult<ReleaseSummaryDto>());
 
         await new CatalogService(catalog.Object).GetReleasesAsync("  ", 4, null, cursor, 1000);
@@ -264,10 +264,61 @@ public class ThesaurariumServiceTests
     {
         var catalog = new Mock<ICatalogReader>();
 
-        catalog.Setup(c => c.GetReleasesAsync(null, null, expected, 0, 10, null, null, It.IsAny<CancellationToken>()))
+        catalog.Setup(c => c.GetReleasesAsync(null, null, expected, 0, 10, null, null, new ReleaseFilters(null, null, null), It.IsAny<CancellationToken>()))
                .ReturnsAsync(new PagedResult<ReleaseSummaryDto>());
 
         await new CatalogService(catalog.Object).GetReleasesAsync(null, null, genre, null, 10);
+
+        catalog.VerifyAll();
+    }
+
+    [Theory]
+    [InlineData(" Album ", 1990, "Newest", "album", 1990, "newest")]
+    [InlineData("single", 2020, "plays", "single", 2020, "plays")]
+    [InlineData(null, null, " ADDED ", null, null, "added")]
+    [InlineData("movie", 1995, "loudest", null, null, null)]
+    [InlineData(null, 1890, "title", null, null, null)]
+    [InlineData(null, 2100, null, null, null, null)]
+    [InlineData(null, 1999, null, null, null, null)]
+    public void ReleaseFilters_KeepOnlyKnownChoices(
+        string? kind, int? decade, string? sort, string? expectedKind, int? expectedDecade, string? expectedSort)
+    {
+        Assert.Equal(new ReleaseFilters(expectedKind, expectedDecade, expectedSort), ReleaseFilters.Parse(kind, decade, sort));
+    }
+
+    [Theory]
+    [InlineData(" Songs ", "songs")]
+    [InlineData("plays", "plays")]
+    [InlineData("name", null)]
+    [InlineData("loudest", null)]
+    [InlineData(null, null)]
+    public void ArtistSorts_KeepOnlyKnownChoices(string? sort, string? expected)
+    {
+        Assert.Equal(expected, ArtistSorts.Parse(sort));
+    }
+
+    [Fact]
+    public async Task TheReleaseFilters_ReachTheReader()
+    {
+        var catalog = new Mock<ICatalogReader>();
+
+        catalog.Setup(c => c.GetReleasesAsync(null, null, null, 0, 10, null, null, new ReleaseFilters("single", 1980, "oldest"), It.IsAny<CancellationToken>()))
+               .ReturnsAsync(new PagedResult<ReleaseSummaryDto>());
+
+        await new CatalogService(catalog.Object).GetReleasesAsync(null, null, null, null, 10, kind: "Single", decade: 1980, sort: "OLDEST");
+
+        catalog.VerifyAll();
+    }
+
+    [Fact]
+    public async Task TheArtistSort_ReachesTheReader()
+    {
+        var catalog = new Mock<ICatalogReader>();
+
+        catalog.Setup(c => c.GetArtistsAsync(null, 0, 10, ArtistSorts.Songs, It.IsAny<CancellationToken>()))
+               .ReturnsAsync(new PagedResult<ArtistSummaryDto>());
+
+        await new CatalogService(catalog.Object).GetArtistsAsync(null, null, 10, "Songs");
 
         catalog.VerifyAll();
     }

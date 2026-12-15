@@ -31,7 +31,8 @@ public record MusicImportResult(
     int SinglesAdded,
     int SongsAdded,
     int SongsAlreadyThere,
-    IReadOnlyList<string> Problems);
+    IReadOnlyList<string> Problems,
+    int LengthsFixed = 0);
 
 public interface IMusicLibrary
 {

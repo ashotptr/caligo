@@ -70,6 +70,39 @@ namespace Caligo.Catalog.Infrastructure.Music
             return Items(document).Select(item => Album(item, artist.Name)).OfType<SpotifyAlbum>().ToList();
         }
 
+        public async Task<DeezerAlbumFacts?> AlbumFactsAsync(string id, CancellationToken cancellationToken = default)
+        {
+            if (id.Length == 0 || !id.All(char.IsAsciiDigit))
+            {
+                return null;
+            }
+
+            using var document = await GetAsync($"album/{id}", cancellationToken);
+            var album = document.RootElement;
+
+            if (album.ValueKind != JsonValueKind.Object || Id(album) is null)
+            {
+                return null;
+            }
+
+            var released = DateOnly.TryParseExact(
+                Text(album, "release_date"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                && date.Year >= 1000
+                    ? date
+                    : (DateOnly?)null;
+
+            var genres = album.TryGetProperty("genres", out var listed)
+                ? Data(listed)
+                    .Select(genre => Text(genre, "name")?.Trim())
+                    .OfType<string>()
+                    .Where(name => name.Length > 0)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList()
+                : new List<string>();
+
+            return new DeezerAlbumFacts(released, genres);
+        }
+
         private static SpotifyAlbum? Album(JsonElement item, string? artist)
         {
             var id = Id(item);
@@ -97,7 +130,11 @@ namespace Caligo.Catalog.Infrastructure.Music
 
         private async Task<JsonDocument> GetAsync(string path, CancellationToken cancellationToken)
         {
-            using var response = await _http.GetAsync(Api + path, cancellationToken);
+            using var request = new HttpRequestMessage(HttpMethod.Get, Api + path);
+
+            request.Headers.AcceptLanguage.ParseAdd("en");
+
+            using var response = await _http.SendAsync(request, cancellationToken);
 
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
@@ -128,9 +165,11 @@ namespace Caligo.Catalog.Infrastructure.Music
             };
         }
 
-        private static List<JsonElement> Items(JsonDocument document) =>
-            document.RootElement.ValueKind == JsonValueKind.Object
-            && document.RootElement.TryGetProperty("data", out var data)
+        private static List<JsonElement> Items(JsonDocument document) => Data(document.RootElement);
+
+        private static List<JsonElement> Data(JsonElement element) =>
+            element.ValueKind == JsonValueKind.Object
+            && element.TryGetProperty("data", out var data)
             && data.ValueKind == JsonValueKind.Array
                 ? data.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.Object).ToList()
                 : new List<JsonElement>();

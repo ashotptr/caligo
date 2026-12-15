@@ -4,6 +4,7 @@ using Caligo.Catalog.Application.Abstractions;
 using Caligo.Catalog.Application.Contents;
 using Caligo.Catalog.Domain.Contents;
 using Caligo.Catalog.Domain.Music;
+using Caligo.Catalog.Domain.Users;
 using Caligo.SharedKernel;
 
 namespace Caligo.Catalog.Infrastructure.Persistence
@@ -382,7 +383,7 @@ namespace Caligo.Catalog.Infrastructure.Persistence
         public const string NameOrder = "und-x-icu";
 
         public async Task<PagedResult<ArtistSummaryDto>> GetArtistsAsync(
-            string? search, int offset, int limit, CancellationToken cancellationToken = default)
+            string? search, int offset, int limit, string? sort = null, CancellationToken cancellationToken = default)
         {
             var start = Math.Max(offset, 0);
             var hidden = await _viewer.HiddenAsync(cancellationToken);
@@ -399,8 +400,22 @@ namespace Caligo.Catalog.Infrastructure.Persistence
                 query = query.Where(a => EF.Functions.ILike(a.Name, pattern, "\\"));
             }
 
-            var rows = await query
-                .OrderBy(a => EF.Functions.Collate(a.Name, NameOrder))
+            var ordered = sort switch
+            {
+                ArtistSorts.Songs => query
+                    .OrderByDescending(a => _db.SongArtists.Count(link => link.ArtistId == a.ArtistId && !hiddenSongs.Contains(link.SongId)))
+                    .ThenBy(a => EF.Functions.Collate(a.Name, NameOrder)),
+                ArtistSorts.Plays => query
+                    .OrderByDescending(a => (
+                        from link in _db.SongArtists
+                        join p in _db.SongPlays on link.SongId equals p.SongId
+                        where link.ArtistId == a.ArtistId && !hiddenSongs.Contains(link.SongId)
+                        select p.Plays).Sum() ?? -1)
+                    .ThenBy(a => EF.Functions.Collate(a.Name, NameOrder)),
+                _ => query.OrderBy(a => EF.Functions.Collate(a.Name, NameOrder))
+            };
+
+            var rows = await ordered
                 .ThenBy(a => a.ArtistId)
                 .Skip(start)
                 .Take(limit + 1)
@@ -512,12 +527,13 @@ namespace Caligo.Catalog.Infrastructure.Persistence
 
         public async Task<PagedResult<ReleaseSummaryDto>> GetReleasesAsync(
             string? search, int? artistId, string? genre, int offset, int limit, string? added, string? addedBy,
-            CancellationToken cancellationToken = default)
+            ReleaseFilters? filters = null, CancellationToken cancellationToken = default)
         {
             var hidden = await _viewer.HiddenAsync(cancellationToken);
             var hiddenAlbums = hidden.AlbumIds;
             var hiddenSingles = hidden.SingleIds;
             var start = Math.Max(offset, 0);
+            var choice = filters ?? new ReleaseFilters();
 
             var albums = _db.Albums.AsNoTracking().Where(a => !hiddenAlbums.Contains(a.AlbumId));
             var singles = _db.Singles.AsNoTracking().Where(s => !hiddenSingles.Contains(s.SingleId));
@@ -525,9 +541,12 @@ namespace Caligo.Catalog.Infrastructure.Persistence
             if (search is not null)
             {
                 var pattern = "%" + ContentRows.EscapeLike(search) + "%";
+                var named = _db.Artists.Where(a => EF.Functions.ILike(a.Name, pattern, "\\")).Select(a => a.ArtistId);
 
-                albums = albums.Where(a => EF.Functions.ILike(a.Title, pattern, "\\"));
-                singles = singles.Where(s => EF.Functions.ILike(s.Title, pattern, "\\"));
+                albums = albums.Where(a => EF.Functions.ILike(a.Title, pattern, "\\")
+                                           || _db.AlbumArtists.Any(link => link.AlbumId == a.AlbumId && named.Contains(link.ArtistId)));
+                singles = singles.Where(s => EF.Functions.ILike(s.Title, pattern, "\\")
+                                             || _db.SingleArtists.Any(link => link.SingleId == s.SingleId && named.Contains(link.ArtistId)));
             }
 
             if (artistId is not null)
@@ -555,31 +574,91 @@ namespace Caligo.Catalog.Infrastructure.Persistence
                 albums = albums.Where(a => published.Any(r => r.AlbumId == a.AlbumId && r.RequestedBy == addedBy));
                 singles = singles.Where(s => published.Any(r => r.SingleId == s.SingleId && r.RequestedBy == addedBy));
             }
-            else if (added is ReleaseAdded.Mine or ReleaseAdded.Others)
+            else if (added is ReleaseAdded.Mine or ReleaseAdded.Others or ReleaseAdded.NewReleases)
             {
-                var own = (await OwnAddersAsync(cancellationToken)).ToList();
-                var listened = published.Where(r => !own.Contains(r.RequestedBy));
+                var admins = (await AdminAddersAsync(cancellationToken)).ToList();
+                var listened = published.Where(r => r.RequestedBy != MusicRequest.Curator && !admins.Contains(r.RequestedBy));
+                var scanned = published.Where(r => r.RequestedBy == MusicRequest.Curator);
 
                 if (added == ReleaseAdded.Others)
                 {
                     albums = albums.Where(a => listened.Any(r => r.AlbumId == a.AlbumId));
                     singles = singles.Where(s => listened.Any(r => r.SingleId == s.SingleId));
                 }
+                else if (added == ReleaseAdded.NewReleases)
+                {
+                    albums = albums.Where(a => !listened.Any(r => r.AlbumId == a.AlbumId) && scanned.Any(r => r.AlbumId == a.AlbumId));
+                    singles = singles.Where(s => !listened.Any(r => r.SingleId == s.SingleId) && scanned.Any(r => r.SingleId == s.SingleId));
+                }
                 else
                 {
-                    albums = albums.Where(a => !listened.Any(r => r.AlbumId == a.AlbumId));
-                    singles = singles.Where(s => !listened.Any(r => r.SingleId == s.SingleId));
+                    albums = albums.Where(a => !listened.Any(r => r.AlbumId == a.AlbumId) && !scanned.Any(r => r.AlbumId == a.AlbumId));
+                    singles = singles.Where(s => !listened.Any(r => r.SingleId == s.SingleId) && !scanned.Any(r => r.SingleId == s.SingleId));
                 }
             }
 
-            var rows = await albums
-                .Select(a => new { Kind = ReleaseKinds.Album, Id = a.AlbumId, a.Title })
-                .Concat(singles.Select(s => new { Kind = ReleaseKinds.Single, Id = s.SingleId, s.Title }))
-                .OrderBy(r => EF.Functions.Collate(r.Title, NameOrder))
+            if (choice.Kind == ReleaseKinds.Album)
+            {
+                singles = singles.Where(s => false);
+            }
+            else if (choice.Kind == ReleaseKinds.Single)
+            {
+                albums = albums.Where(a => false);
+            }
+
+            if (choice.Decade is { } decade)
+            {
+                var from = new DateOnly(decade, 1, 1);
+                var to = from.AddYears(10);
+
+                albums = albums.Where(a => a.ReleaseDate >= from && a.ReleaseDate < to);
+                singles = singles.Where(s => s.ReleaseDate >= from && s.ReleaseDate < to);
+            }
+
+            var releases = albums
+                .Select(a => new
+                {
+                    Kind = ReleaseKinds.Album,
+                    Id = a.AlbumId,
+                    a.Title,
+                    Released = a.ReleaseDate,
+                    Added = _db.AlbumSongs.Where(link => link.AlbumId == a.AlbumId).Max(link => (int?)link.SongId),
+                    Plays = (
+                        from link in _db.AlbumSongs
+                        join p in _db.SongPlays on link.SongId equals p.SongId
+                        where link.AlbumId == a.AlbumId
+                        select p.Plays).Sum()
+                })
+                .Concat(singles.Select(s => new
+                {
+                    Kind = ReleaseKinds.Single,
+                    Id = s.SingleId,
+                    s.Title,
+                    Released = s.ReleaseDate,
+                    Added = _db.SingleSongs.Where(link => link.SingleId == s.SingleId).Max(link => (int?)link.SongId),
+                    Plays = (
+                        from link in _db.SingleSongs
+                        join p in _db.SongPlays on link.SongId equals p.SongId
+                        where link.SingleId == s.SingleId
+                        select p.Plays).Sum()
+                }));
+
+            var ordered = choice.Sort switch
+            {
+                ReleaseSorts.Added => releases.OrderByDescending(r => r.Added ?? 0),
+                ReleaseSorts.Newest => releases.OrderBy(r => r.Released == null).ThenByDescending(r => r.Released),
+                ReleaseSorts.Oldest => releases.OrderBy(r => r.Released == null).ThenBy(r => r.Released),
+                ReleaseSorts.Plays => releases.OrderByDescending(r => r.Plays ?? -1),
+                _ => releases.OrderBy(r => EF.Functions.Collate(r.Title, NameOrder))
+            };
+
+            var rows = await ordered
+                .ThenBy(r => EF.Functions.Collate(r.Title, NameOrder))
                 .ThenBy(r => r.Kind)
                 .ThenBy(r => r.Id)
                 .Skip(start)
                 .Take(limit + 1)
+                .Select(r => new { r.Kind, r.Id })
                 .ToListAsync(cancellationToken);
 
             var page = rows.Take(limit).ToList();
@@ -603,6 +682,81 @@ namespace Caligo.Catalog.Infrastructure.Persistence
             };
         }
 
+        public async Task<ReleaseFiltersDto> GetReleaseFiltersAsync(CancellationToken cancellationToken = default)
+        {
+            var hidden = await _viewer.HiddenAsync(cancellationToken);
+            var hiddenAlbums = hidden.AlbumIds;
+            var hiddenSingles = hidden.SingleIds;
+
+            var albumGenres = await (
+                from link in _db.AlbumSongs.AsNoTracking()
+                join s in _db.Songs on link.SongId equals s.SongId
+                join tag in _db.ContentGenres on s.ContentId equals tag.ContentId
+                join g in _db.Genres on tag.GenreId equals g.GenreId
+                where !hiddenAlbums.Contains(link.AlbumId)
+                select new { Release = link.AlbumId, g.Name }).Distinct().ToListAsync(cancellationToken);
+
+            var singleGenres = await (
+                from link in _db.SingleSongs.AsNoTracking()
+                join s in _db.Songs on link.SongId equals s.SongId
+                join tag in _db.ContentGenres on s.ContentId equals tag.ContentId
+                join g in _db.Genres on tag.GenreId equals g.GenreId
+                where !hiddenSingles.Contains(link.SingleId)
+                select new { Release = link.SingleId, g.Name }).Distinct().ToListAsync(cancellationToken);
+
+            var genres = albumGenres.Select(x => (Release: ReleaseKinds.Album + x.Release, x.Name))
+                .Concat(singleGenres.Select(x => (Release: ReleaseKinds.Single + x.Release, x.Name)))
+                .GroupBy(x => x.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+                .Select(group => new CountedName(group.Key, group.Select(x => x.Release).Distinct().Count()))
+                .OrderByDescending(genre => genre.Releases)
+                .ThenBy(genre => genre.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var albumRows = await _db.Albums.AsNoTracking()
+                .Where(a => !hiddenAlbums.Contains(a.AlbumId))
+                .Select(a => new { a.AlbumId, a.ReleaseDate })
+                .ToListAsync(cancellationToken);
+
+            var singleRows = await _db.Singles.AsNoTracking()
+                .Where(s => !hiddenSingles.Contains(s.SingleId))
+                .Select(s => new { s.SingleId, s.ReleaseDate })
+                .ToListAsync(cancellationToken);
+
+            var decades = albumRows.Select(a => a.ReleaseDate).Concat(singleRows.Select(s => s.ReleaseDate))
+                .OfType<DateOnly>()
+                .GroupBy(date => date.Year / 10 * 10)
+                .Select(group => new CountedDecade(group.Key, group.Count()))
+                .OrderByDescending(decade => decade.Decade)
+                .ToList();
+
+            var played = await _db.SongPlays.AsNoTracking().AnyAsync(p => p.Plays > 0, cancellationToken);
+
+            var admins = await AdminAddersAsync(cancellationToken);
+            var requests = await _db.MusicRequests.AsNoTracking()
+                .Where(r => r.Status == MusicRequest.Published && (r.AlbumId != null || r.SingleId != null))
+                .Select(r => new { r.AlbumId, r.SingleId, r.RequestedBy })
+                .ToListAsync(cancellationToken);
+
+            var listened = requests
+                .Where(r => r.RequestedBy != MusicRequest.Curator && !admins.Contains(r.RequestedBy))
+                .Select(r => r.AlbumId is { } album ? ReleaseKinds.Album + album : ReleaseKinds.Single + r.SingleId)
+                .ToHashSet(StringComparer.Ordinal);
+
+            var scanned = requests
+                .Where(r => r.RequestedBy == MusicRequest.Curator)
+                .Select(r => r.AlbumId is { } album ? ReleaseKinds.Album + album : ReleaseKinds.Single + r.SingleId)
+                .ToHashSet(StringComparer.Ordinal);
+
+            var visible = albumRows.Select(a => ReleaseKinds.Album + a.AlbumId)
+                .Concat(singleRows.Select(s => ReleaseKinds.Single + s.SingleId))
+                .ToList();
+
+            return new ReleaseFiltersDto(
+                genres, decades, albumRows.Count, singleRows.Count, played,
+                visible.Count(key => !listened.Contains(key) && scanned.Contains(key)),
+                visible.Count(listened.Contains));
+        }
+
         private async Task<List<ReleaseSummaryDto>> MarkAddedAsync(List<ReleaseSummaryDto> releases, CancellationToken cancellationToken)
         {
             var albumIds = releases.Where(r => r.Kind == ReleaseKinds.Album).Select(r => r.Id).ToList();
@@ -615,7 +769,7 @@ namespace Caligo.Catalog.Infrastructure.Persistence
                 return releases;
             }
 
-            var own = await OwnAddersAsync(cancellationToken);
+            var admins = await AdminAddersAsync(cancellationToken);
 
             return releases
                 .Select(release =>
@@ -629,9 +783,15 @@ namespace Caligo.Catalog.Infrastructure.Persistence
                         return release;
                     }
 
-                    var other = made.FirstOrDefault(r => !own.Contains(r.RequestedBy));
+                    var other = made.FirstOrDefault(r => r.RequestedBy != MusicRequest.Curator && !admins.Contains(r.RequestedBy));
+                    var scan = other is null ? made.FirstOrDefault(r => r.RequestedBy == MusicRequest.Curator) : null;
 
-                    return release with { Curated = other is null, AddedBy = AdderName(other ?? made[0]) };
+                    return release with
+                    {
+                        Curated = other is null && scan is null,
+                        NewRelease = scan is not null,
+                        AddedBy = AdderName(other ?? scan ?? made[0])
+                    };
                 })
                 .ToList();
         }
@@ -653,18 +813,16 @@ namespace Caligo.Catalog.Infrastructure.Persistence
                 return null;
             }
 
-            var own = await OwnAddersAsync(cancellationToken);
+            var admins = await AdminAddersAsync(cancellationToken);
 
-            return AdderName(requests.FirstOrDefault(r => !own.Contains(r.RequestedBy)) ?? requests[0]);
+            return AdderName(requests.FirstOrDefault(r => !admins.Contains(r.RequestedBy)) ?? requests[0]);
         }
 
-        private async Task<IReadOnlySet<string>> OwnAddersAsync(CancellationToken cancellationToken)
+        private async Task<IReadOnlySet<string>> AdminAddersAsync(CancellationToken cancellationToken)
         {
             var curators = await _viewer.CuratorIdsAsync(cancellationToken);
 
-            return _viewer.IsAdministrator
-                ? curators.Where(id => id != MusicRequest.Curator).ToHashSet(StringComparer.Ordinal)
-                : curators;
+            return curators.Where(id => id != MusicRequest.Curator).ToHashSet(StringComparer.Ordinal);
         }
 
         private async Task<List<MusicRequest>> AddersOfAsync(List<int> albumIds, List<int> singleIds, CancellationToken cancellationToken)
@@ -990,11 +1148,40 @@ namespace Caligo.Catalog.Infrastructure.Persistence
 
             var licences = await LicencesAsync(songs.Select(s => s.ContentId).ToList(), cancellationToken);
 
+            var plays = await _db.SongPlays.AsNoTracking()
+                .Where(p => songIds.Contains(p.SongId))
+                .ToDictionaryAsync(p => p.SongId, cancellationToken);
+
+            var here = await PlaysHereAsync(songs.Select(s => s.ContentId).Distinct().ToList(), cancellationToken);
+
             return songs
                 .Select(s => new TrackDto(
                     s.ContentId, s.SongId, s.Title, s.Duration, null, null, s.AudioUri, artists[s.SongId].ToList(),
-                    licences.GetValueOrDefault(s.ContentId)))
+                    licences.GetValueOrDefault(s.ContentId),
+                    plays.GetValueOrDefault(s.SongId)?.Plays,
+                    plays.GetValueOrDefault(s.SongId)?.Listeners,
+                    here.GetValueOrDefault(s.ContentId)))
                 .ToList();
+        }
+
+        private async Task<Dictionary<int, int>> PlaysHereAsync(List<int> contentIds, CancellationToken cancellationToken)
+        {
+            if (contentIds.Count == 0)
+            {
+                return new Dictionary<int, int>();
+            }
+
+            var people = await _db.Users.AsNoTracking()
+                .Select(u => new { u.UserId, u.Email })
+                .ToListAsync(cancellationToken);
+
+            var demo = people.Where(u => StreamingUser.IsDemo(u.Email)).Select(u => u.UserId).ToList();
+
+            return await _db.WatchHistory.AsNoTracking()
+                .Where(w => contentIds.Contains(w.ContentId) && !demo.Contains(w.UserId))
+                .GroupBy(w => w.ContentId)
+                .Select(group => new { group.Key, Count = group.Count() })
+                .ToDictionaryAsync(x => x.Key, x => x.Count, cancellationToken);
         }
 
         private static ReleaseSummaryDto AlbumRelease(AlbumSummaryDto album) =>

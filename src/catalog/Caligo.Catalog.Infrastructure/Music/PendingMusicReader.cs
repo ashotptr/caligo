@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Caligo.Catalog.Application.Abstractions;
@@ -11,11 +10,13 @@ namespace Caligo.Catalog.Infrastructure.Music
     {
         private readonly StreamingDbContext _db;
         private readonly CatalogOptions _options;
+        private readonly MixtapeFolders _folders;
 
-        public PendingMusicReader(StreamingDbContext db, IOptions<CatalogOptions> options)
+        public PendingMusicReader(StreamingDbContext db, IOptions<CatalogOptions> options, MixtapeFolders folders)
         {
             _db = db;
             _options = options.Value;
+            _folders = folders;
         }
 
         public async Task<IReadOnlyList<PendingFolder>> ListAsync(CancellationToken cancellationToken = default)
@@ -27,43 +28,7 @@ namespace Caligo.Catalog.Infrastructure.Music
                 return Array.Empty<PendingFolder>();
             }
 
-            var found = new List<(string Folder, string Title, string Artist, List<string> Owners, int Tracks, string? Cover)>();
-
-            foreach (var folder in Directory.GetDirectories(root).OrderBy(d => d, StringComparer.Ordinal))
-            {
-                var name = Path.GetFileName(folder);
-                var metadata = Path.Combine(folder, "metadata.json");
-
-                if (!File.Exists(metadata))
-                {
-                    continue;
-                }
-
-                try
-                {
-                    using var document = JsonDocument.Parse(await File.ReadAllTextAsync(metadata, cancellationToken));
-                    var album = document.RootElement;
-
-                    if (album.ValueKind != JsonValueKind.Object ||
-                        !album.TryGetProperty("owners", out var owners) ||
-                        owners.ValueKind != JsonValueKind.Array ||
-                        owners.GetArrayLength() == 0)
-                    {
-                        continue;
-                    }
-
-                    found.Add((
-                        name,
-                        Text(album, "albumTitle") ?? name,
-                        Text(album, "albumArtist") ?? "Unknown",
-                        owners.EnumerateArray().Where(o => o.ValueKind == JsonValueKind.String).Select(o => o.GetString()!).ToList(),
-                        album.TryGetProperty("tracks", out var tracks) && tracks.ValueKind == JsonValueKind.Array ? tracks.GetArrayLength() : 0,
-                        Text(album, "coverFile")));
-                }
-                catch (Exception exception) when (exception is JsonException or IOException)
-                {
-                }
-            }
+            var found = await Task.Run(() => _folders.Waiting(root), cancellationToken);
 
             if (found.Count == 0)
             {
@@ -98,9 +63,6 @@ namespace Caligo.Catalog.Infrastructure.Music
                     item.Cover is null ? null : prefix + MixtapePaths.Segment(item.Folder) + "/" + MixtapePaths.Segment(item.Cover)))
                 .ToList();
         }
-
-        private static string? Text(JsonElement element, string name) =>
-            element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
     }
 
     public class MusicDisk : IMusicDisk

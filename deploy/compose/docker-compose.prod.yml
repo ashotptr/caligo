@@ -127,6 +127,7 @@ services:
       Music__Spotify__ClientSecret: ${SPOTIFY_CLIENT_SECRET:-}
       Music__NewReleasesEnabled: ${MUSIC_NEW_RELEASES:-false}
       Music__Jamendo__ClientId: ${JAMENDO_CLIENT_ID:-}
+      Music__LastFm__ApiKey: ${LASTFM_API_KEY:-}
       Media__Enabled: ${MEDIA_ENABLED:-false}
       Media__SigningKey: ${MEDIA_SIGNING_KEY:-}
       Media__IncomingPath: "/media/incoming"

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Caligo.Catalog.Application.Abstractions;
 using Caligo.Catalog.Application.Accounts;
 using Caligo.Catalog.Application.Contents;
+using Caligo.Catalog.Domain.Users;
 using Caligo.Catalog.Infrastructure.Persistence;
 using Caligo.Posts.Infrastructure.Identity;
 using Caligo.SharedKernel;
@@ -75,7 +76,7 @@ public class DemoActivity
     public const string SeedCommand = "seed-demo";
     public const string AdvanceCommand = "advance-demo";
     public const string UnseedCommand = "unseed-demo";
-    public const string EmailDomain = "@demo.invalid";
+    public const string EmailDomain = StreamingUser.DemoEmailDomain;
     public const string ReceiptName = "seeded.json";
 
     private static readonly string[] Commands = [SeedCommand, AdvanceCommand, UnseedCommand];
@@ -561,8 +562,7 @@ public class DemoActivity
     private static bool Same(float? left, float? right) =>
         left is null ? right is null : right is not null && Math.Abs(left.Value - right.Value) < 1e-4f;
 
-    private static bool IsDemo(string? email) =>
-        email is not null && email.EndsWith(EmailDomain, StringComparison.OrdinalIgnoreCase);
+    private static bool IsDemo(string? email) => StreamingUser.IsDemo(email);
 
     private static DateTime Now() => DateTime.SpecifyKind(DateTime.UtcNow, DateTimeKind.Unspecified);
 

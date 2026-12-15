@@ -5,6 +5,7 @@ export MSYS_NO_PATHCONV=1
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 floor="${BUILD_FLOOR_MIB:-450}"
 file="${COMPOSE_FILE_NAME:-docker-compose.prod.yml}"
+refresh="${OS_REFRESH:-$(date +%F)}"
 services=("$@")
 [ "${#services[@]}" -gt 0 ] || services=(caligo-ml caligo-client caligo-api)
 
@@ -32,7 +33,7 @@ build_processes() {
 
 for service in "${services[@]}"; do
     log="$(mktemp)"
-    docker compose -f "$(windows "$here/$file")" --profile liquidsoap build --progress=plain "$service" > "$log" 2>&1 &
+    docker compose -f "$(windows "$here/$file")" --profile liquidsoap build --progress=plain --build-arg "OS_REFRESH=$refresh" "$service" > "$log" 2>&1 &
     build=$!
     lowest=999999
     stopped=0

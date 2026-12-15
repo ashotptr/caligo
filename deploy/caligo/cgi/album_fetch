@@ -5,7 +5,9 @@ import os
 import re
 import runpy
 import subprocess
+import shutil
 import sys
+import tempfile
 import time
 import types
 import urllib.error
@@ -13,6 +15,9 @@ import urllib.parse
 import urllib.request
 
 DOWNLOADER = os.path.join("cgi_bin", "downloader.py")
+MIXTAPE = os.path.join("public_html", "mixtape")
+COOKIES = "cookies.txt"
+METADATA = "metadata.json"
 WORK_ROOT = "/tmp/caligo_downloads"
 START_LOCK = "/tmp/caligo_downloads.start"
 UNSAFE = "; |&`$\"\\'<>"
@@ -292,6 +297,138 @@ def run(query, owner, spotify_first):
     runpy.run_path(DOWNLOADER, run_name="__main__")
 
 
+def plain(name):
+    return isinstance(name, str) and name not in ("", ".", "..") and "/" not in name and "\0" not in name
+
+
+def fits(path, expected):
+    return int(expected * SHORTEST) <= length(path) <= int(expected * LONGEST) + LENGTH_SLACK
+
+
+def length(path):
+    from mutagen.mp3 import MP3
+
+    try:
+        return int(MP3(path).info.length)
+    except Exception:
+        return 0
+
+
+def tag(fresh, old, title, artist, album):
+    from mutagen.easyid3 import EasyID3
+    from mutagen.id3 import ID3, ID3NoHeaderError
+
+    if os.path.isfile(old):
+        try:
+            ID3(old).save(fresh)
+            return
+        except ID3NoHeaderError:
+            pass
+    try:
+        tags = EasyID3(fresh)
+    except ID3NoHeaderError:
+        tags = EasyID3()
+    tags["title"], tags["artist"], tags["album"] = title, artist, album or title
+    tags.save(fresh)
+
+
+def listed(place):
+    with open(os.path.join(place, METADATA), encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def list_track(place, file, title, position):
+    metadata = listed(place)
+    tracks = metadata.setdefault("tracks", [])
+    if not any(isinstance(track, dict) and track.get("file") == file for track in tracks):
+        tracks.insert(max(0, min(int(position), len(tracks))), {"file": file, "title": title})
+        temporary = os.path.join(place, "." + METADATA + ".again")
+        with open(temporary, "w") as handle:
+            json.dump(metadata, handle, indent=4)
+        os.replace(temporary, os.path.join(place, METADATA))
+
+
+def again(entry):
+    folder, file = entry.get("folder"), entry.get("file")
+    title, artist = str(entry.get("title") or "").strip(), str(entry.get("artist") or "").strip()
+    if not plain(folder) or not plain(file) or not file.endswith(".mp3") or not title or not artist:
+        return "SKIPPED: an entry needs folder, file, title and artist"
+    place, adding = os.path.join(MIXTAPE, folder), entry.get("position") is not None
+    old = os.path.join(place, file)
+    if not os.path.isfile(os.path.join(place, METADATA)):
+        return f"SKIPPED {folder}/{file}: not in the library"
+    if os.path.isfile(old) == adding:
+        return f"SKIPPED {folder}/{file}: " + ("already there" if adding else "not in the library")
+    rules = wanted(song(title, artist, duration=entry.get("seconds")))
+    if not rules:
+        return f"SKIPPED {folder}/{file}: the right length is unknown"
+    os.makedirs(WORK_ROOT, exist_ok=True)
+    work = tempfile.mkdtemp(prefix="again-", dir=WORK_ROOT)
+    try:
+        fresh, failed = os.path.join(work, "again.mp3"), None
+        expected = seconds(entry.get("seconds"))
+        searches = [("ytsearch", f"{artist} - {title} Audio", rules), ("ytsearch", f"{artist} {title}", rules)]
+        if len(rules) > 1:
+            searches.append(("scsearch", f"{artist} {title}", rules[1:]))
+        for search, query, kept in searches:
+            command = ["yt-dlp", f"{search}{RESULTS}:{query}", "-x", "--audio-format", "mp3",
+                       "-o", os.path.join(work, "again.%(ext)s"), "--no-playlist", "--ignore-errors"]
+            if os.path.exists(COOKIES):
+                command += ["--cookies", COOKIES]
+            command += [part for rule in kept for part in ("--match-filters", rule)] + ["--max-downloads", "1"]
+            try:
+                subprocess.check_call(command, cwd=work, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except subprocess.CalledProcessError as error:
+                if error.returncode != ENOUGH:
+                    failed = error.returncode
+                    if os.path.exists(fresh):
+                        os.remove(fresh)
+            if os.path.exists(fresh) and not fits(fresh, expected):
+                os.remove(fresh)
+            if os.path.exists(fresh):
+                break
+        if not os.path.exists(fresh):
+            if failed is not None:
+                return f"KEPT {folder}/{file}: the download failed ({failed})"
+            return f"KEPT {folder}/{file}: no recording of the right length was found"
+        tag(fresh, old, title, artist, listed(place).get("albumTitle"))
+        before = length(old) if not adding else 0
+        temporary = os.path.join(place, "." + file + ".again")
+        try:
+            shutil.copyfile(fresh, temporary)
+            os.replace(temporary, old)
+        except OSError as error:
+            if os.path.exists(temporary):
+                os.remove(temporary)
+            return f"KEPT {folder}/{file}: the file could not be replaced ({error.strerror or error})"
+        if adding:
+            list_track(place, file, title, entry["position"])
+            return f"ADDED {folder}/{file}: {length(old)} s"
+        os.utime(os.path.join(place, METADATA))
+        return f"REPLACED {folder}/{file}: {before} s -> {length(old)} s"
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def again_all():
+    os.nice(NICENESS)
+    os.environ["PATH"] = os.path.join(os.getcwd(), "venv", "bin") + os.pathsep + os.environ.get("PATH", "")
+    try:
+        entries = json.loads(sys.stdin.read())
+    except ValueError:
+        print("SKIPPED: the list is not JSON")
+        return
+    for entry in entries if isinstance(entries, list) else [entries]:
+        if not isinstance(entry, dict):
+            print("SKIPPED: an entry needs folder, file, title and artist", flush=True)
+            continue
+        try:
+            line = again(entry)
+        except Exception as error:
+            line = f"KEPT {entry.get('folder')}/{entry.get('file')}: {type(error).__name__}"
+        print(line, flush=True)
+
+
 def read_request():
     try:
         length = int(os.environ.get("CONTENT_LENGTH") or 0)
@@ -338,5 +475,7 @@ def main():
 if __name__ == "__main__":
     if len(sys.argv) == 5 and sys.argv[1] == "--run":
         run(sys.argv[2], sys.argv[3], sys.argv[4] == "spotify")
+    elif len(sys.argv) == 2 and sys.argv[1] == "--again":
+        again_all()
     else:
         main()

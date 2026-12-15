@@ -38,7 +38,7 @@ RUN mkdir -p venv \
      && venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt $CALIGO_EXTRA_PIP; \
     fi
 
-ARG CALIGO_YTDLP="yt-dlp[default,deno]==2026.8.19"
+ARG CALIGO_YTDLP="yt-dlp[default,deno]==2026.12.12"
 
 RUN if [ "$CALIGO_PYTHON" != "none" ]; then \
         venv/bin/pip install --no-cache-dir "$CALIGO_YTDLP" \

@@ -73,7 +73,7 @@ const ArtistDetailPage = () => {
 
       <section className="catalog-section">
         <h2>Songs</h2>
-        <TrackList tracks={artist.songs} numbered={false} />
+        <TrackList tracks={artist.songs} numbered={false} rankable />
       </section>
     </article>
   );

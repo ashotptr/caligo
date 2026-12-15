@@ -186,6 +186,73 @@ public class MusicImportStoreTests : IAsyncLifetime
         Assert.False(await check.Artists.AnyAsync(a => a.Name == "Cast"));
     }
 
+    private static LibraryRelease Album(string folder, float minutes) => new(
+        folder, "Band", $"/mixtape/{folder}/a.png", false,
+        new[]
+        {
+            new LibraryTrack($"/mixtape/{folder}/one.mp3", $"{folder} one", "Band", minutes, new DateOnly(2020, 1, 1),
+                new DateOnly(2026, 12, 15), 1, null, Array.Empty<string>())
+        });
+
+    private async Task<MusicImportResult> ImportAsync(MusicImportMemory memory, params LibraryRelease[] releases)
+    {
+        await using var db = Context();
+
+        return await new MusicImportStore(db, memory).ImportAsync(new MusicLibrary(releases, Array.Empty<string>()));
+    }
+
+    private async Task<float> MinutesAsync(string folder)
+    {
+        await using var db = Context();
+
+        return await (
+            from s in db.Songs
+            join c in db.Contents on s.ContentId equals c.ContentId
+            where s.AudioUri == $"/mixtape/{folder}/one.mp3"
+            select c.Duration).SingleAsync();
+    }
+
+    private async Task SetMinutesAsync(string folder, float minutes)
+    {
+        await using var db = Context();
+
+        var contentId = await db.Songs.Where(s => s.AudioUri == $"/mixtape/{folder}/one.mp3").Select(s => s.ContentId).SingleAsync();
+
+        await db.Contents.Where(c => c.ContentId == contentId).ExecuteUpdateAsync(set => set.SetProperty(c => c.Duration, minutes));
+    }
+
+    [Fact]
+    public async Task ASongWhoseFileChanged_GetsTheLengthOfTheNewFile()
+    {
+        var memory = new MusicImportMemory();
+
+        await ImportAsync(memory, Album("chimera", 104.2f));
+        var again = await ImportAsync(memory, Album("chimera", 2.42f));
+
+        Assert.Equal(2.42f, await MinutesAsync("chimera"));
+        Assert.Equal((1, 0, 1), (again.SongsAlreadyThere, again.SongsAdded, again.LengthsFixed));
+    }
+
+    [Fact]
+    public async Task AnAlbumThatDidNotChange_IsSkipped_UntilAFileOfTheLibraryIsGone()
+    {
+        var memory = new MusicImportMemory();
+        var kept = Album("kept", 3f);
+        var gone = Album("gone", 4f);
+
+        await ImportAsync(memory, kept, gone);
+        await SetMinutesAsync("kept", 9f);
+
+        var skipped = await ImportAsync(memory, kept, gone);
+
+        Assert.Equal(9f, await MinutesAsync("kept"));
+        Assert.Equal((2, 0), (skipped.SongsAlreadyThere, skipped.LengthsFixed));
+
+        await ImportAsync(memory, kept);
+
+        Assert.Equal(3f, await MinutesAsync("kept"));
+    }
+
     [Fact]
     public async Task ASongCutByTheOldColumn_GetsItsFullTitleBack()
     {

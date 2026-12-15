@@ -1725,6 +1725,47 @@ span.lyric-line {
   color: var(--accent);
 }
 
+.track-list.counted li {
+  grid-template-columns: 2rem minmax(0, 1fr) 6rem auto 3.2rem;
+}
+
+.track-list.unnumbered.counted li {
+  grid-template-columns: minmax(0, 1fr) 6rem auto 3.2rem;
+}
+
+.track-plays {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.track-here {
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.track-order {
+  margin: 0 0 12px;
+}
+
+.track-credit {
+  margin-top: 12px;
+}
+
+.filter-picks {
+  justify-content: flex-start;
+  gap: 8px 12px;
+}
+
+.filter-picks select {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
 .track-number,
 .track-duration {
   font-size: 12px;
@@ -3571,6 +3612,14 @@ span.lyric-line {
 
   .track-list.unnumbered li {
     grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .track-list.counted li {
+    grid-template-columns: 1.5rem minmax(0, 1fr) auto auto;
+  }
+
+  .track-list.unnumbered.counted li {
+    grid-template-columns: minmax(0, 1fr) auto auto;
   }
 
   .track-list .track-duration {

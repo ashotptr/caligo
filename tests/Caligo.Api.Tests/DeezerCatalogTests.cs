@@ -86,6 +86,42 @@ public class DeezerCatalogTests
             new DeezerCatalog(new HttpClient(new FakeDeezer(_ => """{"error":{"code":100}}"""))).FindArtistAsync("a"));
     }
 
+    [Fact]
+    public async Task AnAlbum_GivesItsDateAndGenres_InEnglish()
+    {
+        const string album = """
+            {"id":302127,"title":"Discovery","release_date":"2001-03-07",
+             "genres":{"data":[{"id":113,"name":"Dance"},{"id":106,"name":" Electro "},{"id":113,"name":"dance"},{"name":" "}]}}
+            """;
+        var deezer = new FakeDeezer(path => path switch
+        {
+            "/album/302127" => album,
+            "/album/404" => """{"error":{"type":"DataException","message":"no data","code":800}}""",
+            _ => null
+        });
+        var catalog = new DeezerCatalog(new HttpClient(deezer));
+
+        var facts = await catalog.AlbumFactsAsync("302127");
+
+        Assert.Equal(new DateOnly(2001, 3, 7), facts!.Released);
+        Assert.Equal(new[] { "Dance", "Electro" }, facts.Genres);
+        Assert.Equal("en", deezer.Languages.Single());
+        Assert.Null(await catalog.AlbumFactsAsync("../302127"));
+        Assert.Null(await catalog.AlbumFactsAsync("404"));
+        Assert.Equal(2, deezer.Requests.Count);
+    }
+
+    [Fact]
+    public async Task AnAlbumWithoutAUsableDate_StillGivesItsGenres()
+    {
+        var deezer = new FakeDeezer(_ => """{"id":1,"release_date":"0000-00-00","genres":{"data":[{"name":"Rock"}]}}""");
+
+        var facts = await new DeezerCatalog(new HttpClient(deezer)).AlbumFactsAsync("1");
+
+        Assert.Null(facts!.Released);
+        Assert.Equal(new[] { "Rock" }, facts.Genres);
+    }
+
     private sealed class FakeDeezer : HttpMessageHandler
     {
         private readonly Func<string, string?> _answer;
@@ -97,10 +133,13 @@ public class DeezerCatalogTests
 
         public List<string> Requests { get; } = [];
 
+        public List<string> Languages { get; } = [];
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.AbsolutePath;
             Requests.Add(request.RequestUri.PathAndQuery);
+            Languages.Add(request.Headers.AcceptLanguage.ToString());
 
             var body = _answer(path);
 

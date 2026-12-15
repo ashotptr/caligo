@@ -2,6 +2,8 @@ namespace Caligo.Catalog.Domain.Contents;
 
 public class Genre
 {
+    public const int MaxNameLength = 50;
+
     public int GenreId { get; set; }
 
     public string Name { get; set; } = string.Empty;

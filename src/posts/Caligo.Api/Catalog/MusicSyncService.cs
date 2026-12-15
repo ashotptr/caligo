@@ -20,6 +20,7 @@ public sealed class MusicSyncService : BackgroundService, IMusicSync
     private readonly IServiceScopeFactory _scopes;
     private readonly IOptions<CatalogOptions> _options;
     private readonly MixtapeVisibilityCache _visibility;
+    private readonly MixtapeFolders _folders;
     private readonly ILogger<MusicSyncService> _logger;
     private string? _fingerprint;
 
@@ -27,11 +28,13 @@ public sealed class MusicSyncService : BackgroundService, IMusicSync
         IServiceScopeFactory scopes,
         IOptions<CatalogOptions> options,
         MixtapeVisibilityCache visibility,
+        MixtapeFolders folders,
         ILogger<MusicSyncService> logger)
     {
         _scopes = scopes;
         _options = options;
         _visibility = visibility;
+        _folders = folders;
         _logger = logger;
     }
 
@@ -70,7 +73,7 @@ public sealed class MusicSyncService : BackgroundService, IMusicSync
                     await RefreshVisibleAsync();
                 }
 
-                var fingerprint = Fingerprint(catalog.CaligoPublicRoot);
+                var fingerprint = await Task.Run(() => Fingerprint(catalog.CaligoPublicRoot), stoppingToken);
 
                 if (requested || fingerprint != _fingerprint)
                 {
@@ -131,6 +134,11 @@ public sealed class MusicSyncService : BackgroundService, IMusicSync
                 "Thesaurarium now has {Albums} new albums, {Singles} new singles and {Songs} new songs from Caligo",
                 result.AlbumsAdded, result.SinglesAdded, result.SongsAdded);
         }
+
+        if (result.LengthsFixed > 0)
+        {
+            _logger.LogInformation("The length of {Songs} songs was taken again from their files", result.LengthsFixed);
+        }
     }
 
     private async Task LinkAsync(CancellationToken cancellationToken)
@@ -152,27 +160,9 @@ public sealed class MusicSyncService : BackgroundService, IMusicSync
         }
     }
 
-    private static string Fingerprint(string root)
+    private string Fingerprint(string root)
     {
-        var print = new StringBuilder();
-        var mixtape = Path.Combine(root, "mixtape");
-
-        if (Directory.Exists(mixtape))
-        {
-            foreach (var folder in Directory.GetDirectories(mixtape).Order(StringComparer.Ordinal))
-            {
-                print.Append(Path.GetFileName(folder)).Append(':');
-
-                var metadata = new FileInfo(Path.Combine(folder, "metadata.json"));
-
-                if (metadata.Exists)
-                {
-                    print.Append(metadata.LastWriteTimeUtc.Ticks).Append('/').Append(metadata.Length);
-                }
-
-                print.Append(';');
-            }
-        }
+        var print = new StringBuilder(_folders.Scan(Path.Combine(root, "mixtape")));
 
         var playlist = new FileInfo(CaligoMusicLibrary.RadioPlaylistPath(Path.Combine(root, "music")));
 

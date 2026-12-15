@@ -15,6 +15,7 @@ public class StreamingUser
     public const int SubscriptionDays = 30;
 
     public const string ExternalPassword = "managed-by-caligo";
+    public const string DemoEmailDomain = "@demo.invalid";
 
     public int UserId { get; set; }
 
@@ -97,6 +98,9 @@ public class StreamingUser
 
         SubscriptionEndDate = SubscriptionEndDate.AddDays(SubscriptionDays);
     }
+
+    public static bool IsDemo(string? email) =>
+        email is not null && email.EndsWith(DemoEmailDomain, StringComparison.OrdinalIgnoreCase);
 }
 
 public class SubscriptionPlan

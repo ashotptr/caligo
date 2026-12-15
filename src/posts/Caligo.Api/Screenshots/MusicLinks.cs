@@ -20,7 +20,7 @@ public sealed class CatalogMusicLinks(ICatalogReader catalog, IDeezerCatalog dee
     public async Task<int?> ArtistIdAsync(string name, CancellationToken cancellationToken)
     {
         var key = Grounding.Key(name);
-        var found = await catalog.GetArtistsAsync(Fit(name), 0, 10, cancellationToken);
+        var found = await catalog.GetArtistsAsync(Fit(name), 0, 10, cancellationToken: cancellationToken);
 
         return found.Items.FirstOrDefault(artist => Grounding.Key(artist.Name) == key)?.ArtistId;
     }

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { formatDuration, kindLabel } from '../catalog';
 import { useAuth, useCollections, useToast } from '../store/hooks';
@@ -22,7 +23,25 @@ interface TrackListProps {
   inCollection?: boolean;
   onRemove?: (track: TrackRow) => void;
   sounds?: Record<string, SongAnalysis>;
+  rankable?: boolean;
 }
+
+const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+const whole = new Intl.NumberFormat('en');
+
+const playsLabel = (track: Track) => ((track.plays ?? 0) > 0 ? `${compact.format(track.plays!)} plays` : '');
+
+const hereLabel = (track: Track) => ((track.playsHere ?? 0) > 0 ? `${whole.format(track.playsHere!)} here` : '');
+
+const playsHint = (track: Track) =>
+  [
+    (track.plays ?? 0) > 0
+      ? `${whole.format(track.plays!)} plays${(track.listeners ?? 0) > 0 ? ` by ${whole.format(track.listeners!)} listeners` : ''} on Last.fm`
+      : '',
+    (track.playsHere ?? 0) > 0 ? `Played ${whole.format(track.playsHere!)} time${track.playsHere === 1 ? '' : 's'} here` : ''
+  ].filter(part => part.length > 0).join('. ');
+
+const morePlayed = (a: Track, b: Track) => (b.plays ?? -1) - (a.plays ?? -1) || (b.playsHere ?? 0) - (a.playsHere ?? 0);
 
 export const DownloadIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -32,13 +51,32 @@ export const DownloadIcon = () => (
   </svg>
 );
 
-const TrackList = ({ tracks, numbered = true, album, albums, cover, download, inCollection = false, onRemove, sounds }: TrackListProps) => {
+const TrackList = ({
+  tracks,
+  numbered = true,
+  album,
+  albums,
+  cover,
+  download,
+  inCollection = false,
+  onRemove,
+  sounds,
+  rankable = false
+}: TrackListProps) => {
   const { isAuthenticated } = useAuth();
   const { addToCollection } = useCollections();
   const { mode, current, playTracks } = usePlayer();
   const toast = useToast();
+  const [byPlays, setByPlays] = useState(false);
 
-  const playable = tracks.filter((track): track is TrackRow & { audioUri: string } => !!track.audioUri);
+  const counted = tracks.some(track => (track.plays ?? 0) > 0 || (track.playsHere ?? 0) > 0);
+  const fromLastFm = tracks.some(track => (track.plays ?? 0) > 0);
+  const rows = tracks.map((track, index) => ({ track, number: track.trackNumber ?? index + 1 }));
+  const shown = rankable && counted && byPlays ? [...rows].sort((a, b) => morePlayed(a.track, b.track)) : rows;
+
+  const playable = shown
+    .map(row => row.track)
+    .filter((track): track is TrackRow & { audioUri: string } => !!track.audioUri);
 
   const queue: PlayerTrack[] = playable.map(track => ({
     contentId: track.contentId,
@@ -78,10 +116,20 @@ const TrackList = ({ tracks, numbered = true, album, albums, cover, download, in
         </div>
       )}
 
-      <ol className={numbered ? 'track-list' : 'track-list unnumbered'}>
-        {tracks.map((track, index) => {
+      {rankable && counted && (
+        <div className="tabs track-order" role="group" aria-label="Order">
+          <button type="button" aria-pressed={!byPlays} onClick={() => setByPlays(false)}>
+            {numbered ? 'Album order' : 'A to Z'}
+          </button>
+          <button type="button" aria-pressed={byPlays} onClick={() => setByPlays(true)}>Most played</button>
+        </div>
+      )}
+
+      <ol className={`track-list${numbered ? '' : ' unnumbered'}${counted ? ' counted' : ''}`}>
+        {shown.map(({ track, number }) => {
           const active = mode === 'track' && current?.contentId === track.contentId;
           const kind = track.kind ?? 'song';
+          const hint = playsHint(track);
 
           return (
             <li
@@ -89,7 +137,7 @@ const TrackList = ({ tracks, numbered = true, album, albums, cover, download, in
               className={`${active ? 'playing' : ''}${track.audioUri ? ' playable' : ''}`}
               onClick={event => clicked(event, track)}
             >
-              {numbered && <span className="track-number">{track.trackNumber ?? index + 1}</span>}
+              {numbered && <span className="track-number">{number}</span>}
               <span className="track-title">
                 <Link to={titlePath(track.contentId)}>{track.title}</Link>
                 {kind !== 'song' && <span className="post-meta"> · {kindLabel(kind)}</span>}
@@ -97,6 +145,12 @@ const TrackList = ({ tracks, numbered = true, album, albums, cover, download, in
                 {track.audioUri && sounds?.[track.audioUri] && <SongSound song={sounds[track.audioUri]} />}
                 {track.licence && <span className="post-meta"> · <Attribution licence={track.licence} /></span>}
               </span>
+              {counted && (
+                <span className="track-plays" title={hint || undefined}>
+                  {playsLabel(track) && <span>{playsLabel(track)}</span>}
+                  {hereLabel(track) && <span className="track-here">{hereLabel(track)}</span>}
+                </span>
+              )}
               <span className="track-actions">
                 {isAuthenticated && !inCollection && (
                   <button
@@ -136,6 +190,12 @@ const TrackList = ({ tracks, numbered = true, album, albums, cover, download, in
           );
         })}
       </ol>
+
+      {fromLastFm && (
+        <p className="hint track-credit">
+          Play numbers from <a href="https://www.last.fm" target="_blank" rel="noreferrer">Last.fm</a>
+        </p>
+      )}
     </div>
   );
 };

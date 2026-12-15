@@ -9,4 +9,6 @@ public interface IDeezerCatalog
     Task<SpotifyAlbum?> FindSongAlbumAsync(string artist, string title, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<SpotifyAlbum>> ArtistAlbumsAsync(SpotifyArtist artist, CancellationToken cancellationToken = default);
+
+    Task<DeezerAlbumFacts?> AlbumFactsAsync(string id, CancellationToken cancellationToken = default);
 }

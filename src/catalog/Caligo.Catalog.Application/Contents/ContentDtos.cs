@@ -103,11 +103,18 @@ public static class ReleaseKinds
 
 public record ReleaseSummaryDto(
     string Kind, int Id, string Title, DateOnly? ReleaseDate, string? CoverUri, List<string> Artists, int Songs,
-    bool Curated = true, string? AddedBy = null);
+    bool Curated = true, string? AddedBy = null, bool NewRelease = false);
 
 public record TrackDto(
     int ContentId, int SongId, string Title, float Duration, int? DiscNumber, int? TrackNumber, string? AudioUri, List<string> Artists,
-    LicenceDto? Licence = null);
+    LicenceDto? Licence = null, long? Plays = null, long? Listeners = null, int PlaysHere = 0);
+
+public record CountedName(string Name, int Releases);
+
+public record CountedDecade(int Decade, int Releases);
+
+public record ReleaseFiltersDto(
+    List<CountedName> Genres, List<CountedDecade> Decades, int Albums, int Singles, bool Played, int NewReleases, int Listeners);
 
 public record ArtistDetailDto(
     int ArtistId,

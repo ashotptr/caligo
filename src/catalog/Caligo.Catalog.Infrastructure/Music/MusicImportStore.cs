@@ -10,11 +10,15 @@ namespace Caligo.Catalog.Infrastructure.Music
     {
         public const string UnknownLabel = "Unknown label";
 
-        private readonly StreamingDbContext _db;
+        private const float OneSecond = 1f / 60;
 
-        public MusicImportStore(StreamingDbContext db)
+        private readonly StreamingDbContext _db;
+        private readonly MusicImportMemory _memory;
+
+        public MusicImportStore(StreamingDbContext db, MusicImportMemory? memory = null)
         {
             _db = db;
+            _memory = memory ?? new MusicImportMemory();
         }
 
         public async Task<MusicImportResult> ImportAsync(MusicLibrary library, CancellationToken cancellationToken = default)
@@ -26,8 +30,17 @@ namespace Caligo.Catalog.Infrastructure.Music
                 .Concat(library.Releases.Select(release => release.CoverUri).OfType<string>())
                 .ToHashSet(StringComparer.Ordinal);
 
+            var everything = _memory.Lost(present);
+
             foreach (var release in library.Releases)
             {
+                if (!everything && _memory.Knows(release))
+                {
+                    counts.Existing += release.Tracks.Count;
+
+                    continue;
+                }
+
                 await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
 
                 await ImportReleaseAsync(release, present, counts, cancellationToken);
@@ -35,7 +48,10 @@ namespace Caligo.Catalog.Infrastructure.Music
                 await transaction.CommitAsync(cancellationToken);
 
                 _db.ChangeTracker.Clear();
+                _memory.Imported(release);
             }
+
+            _memory.Finished(library.Releases, present);
 
             return new MusicImportResult(
                 library.Releases.Count,
@@ -45,7 +61,8 @@ namespace Caligo.Catalog.Infrastructure.Music
                 counts.Singles,
                 counts.Songs,
                 counts.Existing,
-                library.Problems);
+                library.Problems,
+                counts.Lengths);
         }
 
         private async Task ImportReleaseAsync(
@@ -80,11 +97,23 @@ namespace Caligo.Catalog.Infrastructure.Music
                 {
                     counts.Existing++;
 
-                    if (Gone(found.AudioUri, track.AudioUri, present))
+                    var moved = Gone(found.AudioUri, track.AudioUri, present);
+
+                    if (moved)
                     {
                         await _db.Songs
                             .Where(s => s.SongId == found.SongId)
                             .ExecuteUpdateAsync(set => set.SetProperty(s => s.AudioUri, track.AudioUri), cancellationToken);
+                    }
+
+                    if ((moved || found.AudioUri == track.AudioUri) &&
+                        Math.Abs(found.Duration - track.DurationMinutes) >= OneSecond)
+                    {
+                        await _db.Contents
+                            .Where(c => c.ContentId == found.ContentId)
+                            .ExecuteUpdateAsync(set => set.SetProperty(c => c.Duration, track.DurationMinutes), cancellationToken);
+
+                        counts.Lengths++;
                     }
 
                     if (WasCut(found.Title, title))
@@ -373,7 +402,7 @@ namespace Caligo.Catalog.Infrastructure.Music
             return single;
         }
 
-        private async Task<(int SongId, int ContentId, string Title, string? AudioUri)?> ExistingSongAsync(
+        private async Task<(int SongId, int ContentId, string Title, string? AudioUri, float Duration)?> ExistingSongAsync(
             string audioUri, string title, int artistId, CancellationToken cancellationToken)
         {
             var byFile = await (
@@ -381,11 +410,11 @@ namespace Caligo.Catalog.Infrastructure.Music
                 join c in _db.Contents on s.ContentId equals c.ContentId
                 where s.AudioUri == audioUri
                 orderby s.SongId
-                select new { s.SongId, s.ContentId, c.Title }).FirstOrDefaultAsync(cancellationToken);
+                select new { s.SongId, s.ContentId, c.Title, c.Duration }).FirstOrDefaultAsync(cancellationToken);
 
             if (byFile is not null)
             {
-                return (byFile.SongId, byFile.ContentId, byFile.Title, audioUri);
+                return (byFile.SongId, byFile.ContentId, byFile.Title, audioUri, byFile.Duration);
             }
 
             var pattern = ContentRows.EscapeLike(title);
@@ -396,9 +425,9 @@ namespace Caligo.Catalog.Infrastructure.Music
                 join link in _db.SongArtists on s.SongId equals link.SongId
                 where link.ArtistId == artistId && EF.Functions.ILike(c.Title, pattern, "\\")
                 orderby s.SongId
-                select new { s.SongId, s.ContentId, c.Title, s.AudioUri }).FirstOrDefaultAsync(cancellationToken);
+                select new { s.SongId, s.ContentId, c.Title, s.AudioUri, c.Duration }).FirstOrDefaultAsync(cancellationToken);
 
-            return byTitle is null ? null : (byTitle.SongId, byTitle.ContentId, byTitle.Title, byTitle.AudioUri);
+            return byTitle is null ? null : (byTitle.SongId, byTitle.ContentId, byTitle.Title, byTitle.AudioUri, byTitle.Duration);
         }
 
         private async Task LinkAsync(int songId, Album? album, SingleRelease? single, int trackNumber, CancellationToken cancellationToken)
@@ -512,6 +541,7 @@ namespace Caligo.Catalog.Infrastructure.Music
             public int Singles;
             public int Songs;
             public int Existing;
+            public int Lengths;
         }
     }
 }

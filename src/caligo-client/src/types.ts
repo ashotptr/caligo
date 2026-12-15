@@ -269,6 +269,9 @@ export interface Track {
   audioUri: string | null;
   artists: string[];
   licence?: Licence | null;
+  plays?: number | null;
+  listeners?: number | null;
+  playsHere?: number;
 }
 
 export interface ArtistSummary {
@@ -582,6 +585,27 @@ export interface ReleaseSummary {
   songs: number;
   curated?: boolean;
   addedBy?: string | null;
+  newRelease?: boolean;
+}
+
+export interface CountedName {
+  name: string;
+  releases: number;
+}
+
+export interface CountedDecade {
+  decade: number;
+  releases: number;
+}
+
+export interface ReleaseFilterChoices {
+  genres: CountedName[];
+  decades: CountedDecade[];
+  albums: number;
+  singles: number;
+  played: boolean;
+  newReleases: number;
+  listeners: number;
 }
 
 export interface CollectionSummary {

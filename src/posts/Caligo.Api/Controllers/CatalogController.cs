@@ -38,9 +38,10 @@ public class CatalogController : ApiControllerBase
     public async Task<IActionResult> GetArtists(
         [FromQuery] string? query,
         [FromQuery] string? cursor,
+        [FromQuery] string? sort,
         [FromQuery] int limit = CatalogService.MaxPageSize,
         CancellationToken cancellationToken = default) =>
-        Ok(await _catalog.GetArtistsAsync(query, cursor, limit, cancellationToken));
+        Ok(await _catalog.GetArtistsAsync(query, cursor, limit, sort, cancellationToken));
 
     [HttpGet("artists/{id:int}")]
     public async Task<IActionResult> GetArtist(int id, CancellationToken cancellationToken) =>
@@ -61,9 +62,17 @@ public class CatalogController : ApiControllerBase
         [FromQuery] string? cursor,
         [FromQuery] string? added,
         [FromQuery] string? addedBy,
+        [FromQuery] string? kind,
+        [FromQuery] int? decade,
+        [FromQuery] string? sort,
         [FromQuery] int limit = CatalogService.MaxPageSize,
         CancellationToken cancellationToken = default) =>
-        Ok(await _catalog.GetReleasesAsync(query, artistId, genre, cursor, limit, added, addedBy, cancellationToken));
+        Ok(await _catalog.GetReleasesAsync(
+            query, artistId, genre, cursor, limit, added, addedBy, kind, decade, sort, cancellationToken));
+
+    [HttpGet("releases/filters")]
+    public async Task<IActionResult> GetReleaseFilters(CancellationToken cancellationToken) =>
+        Ok(await _catalog.GetReleaseFiltersAsync(cancellationToken));
 
     [HttpGet("releases/artists")]
     public async Task<IActionResult> GetReleaseArtists(CancellationToken cancellationToken) =>
