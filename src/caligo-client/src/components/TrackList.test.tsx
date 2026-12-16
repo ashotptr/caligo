@@ -8,7 +8,7 @@ import { makeStore } from '../store/store';
 import type { Track } from '../types';
 import TrackList from './TrackList';
 
-const track = (contentId: number, title: string, plays: number | null, playsHere = 0): Track => ({
+const track = (contentId: number, title: string, plays: number | null, playsHere = 0, playsFrom = 'Last.fm'): Track => ({
   contentId,
   songId: contentId,
   title,
@@ -19,7 +19,8 @@ const track = (contentId: number, title: string, plays: number | null, playsHere
   artists: ['Band'],
   plays,
   listeners: plays === null ? null : Math.round(plays / 10),
-  playsHere
+  playsHere,
+  playsFrom: plays === null ? null : playsFrom
 });
 
 const show = (tracks: Track[]) =>
@@ -62,5 +63,14 @@ describe('TrackList', () => {
     expect(screen.queryByText(/plays/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Most played' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Last.fm' })).not.toBeInTheDocument();
+  });
+
+  it('names where each number came from', () => {
+    show([track(1, 'Quiet', 1200, 0, 'ListenBrainz'), track(2, 'Loud', 2_500_000)]);
+
+    expect(screen.getByTitle('1,200 plays by 120 listeners on ListenBrainz')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'ListenBrainz' })).toHaveAttribute('href', 'https://listenbrainz.org');
+    expect(screen.getByRole('link', { name: 'Last.fm' })).toHaveAttribute('href', 'https://www.last.fm');
+    expect(screen.getByText(/Play numbers from/)).toHaveTextContent('Play numbers from ListenBrainz and Last.fm');
   });
 });

@@ -8,6 +8,8 @@ public class SongPlays
 
     public long? Listeners { get; set; }
 
+    public string? Source { get; set; }
+
     public DateTime CheckedAt { get; set; }
 }
 

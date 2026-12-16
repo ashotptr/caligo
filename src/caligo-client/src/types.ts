@@ -272,6 +272,7 @@ export interface Track {
   plays?: number | null;
   listeners?: number | null;
   playsHere?: number;
+  playsFrom?: string | null;
 }
 
 export interface ArtistSummary {

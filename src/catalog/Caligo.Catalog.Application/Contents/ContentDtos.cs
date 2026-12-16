@@ -107,7 +107,7 @@ public record ReleaseSummaryDto(
 
 public record TrackDto(
     int ContentId, int SongId, string Title, float Duration, int? DiscNumber, int? TrackNumber, string? AudioUri, List<string> Artists,
-    LicenceDto? Licence = null, long? Plays = null, long? Listeners = null, int PlaysHere = 0);
+    LicenceDto? Licence = null, long? Plays = null, long? Listeners = null, int PlaysHere = 0, string? PlaysFrom = null);
 
 public record CountedName(string Name, int Releases);
 

@@ -15,6 +15,8 @@ namespace Caligo.Catalog.Infrastructure.Music
 
     public class LastFmPlays : ISongPlaysSource
     {
+        public const string Name = "Last.fm";
+
         private const string Api = "https://ws.audioscrobbler.com/2.0/";
         private const int TrackNotFound = 6;
         private static readonly int[] Busy = [8, 11, 16, 29];
@@ -73,7 +75,7 @@ namespace Caligo.Catalog.Infrastructure.Music
 
                 if (response.IsSuccessStatusCode && answer.TryGetProperty("track", out var track) && track.ValueKind == JsonValueKind.Object)
                 {
-                    return new SongPlaysFound(Number(track, "playcount"), Number(track, "listeners"));
+                    return new SongPlaysFound(Number(track, "playcount"), Number(track, "listeners"), Name);
                 }
             }
 

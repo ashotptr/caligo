@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { formatDuration, kindLabel } from '../catalog';
 import { useAuth, useCollections, useToast } from '../store/hooks';
@@ -36,10 +36,12 @@ const hereLabel = (track: Track) => ((track.playsHere ?? 0) > 0 ? `${whole.forma
 const playsHint = (track: Track) =>
   [
     (track.plays ?? 0) > 0
-      ? `${whole.format(track.plays!)} plays${(track.listeners ?? 0) > 0 ? ` by ${whole.format(track.listeners!)} listeners` : ''} on Last.fm`
+      ? `${whole.format(track.plays!)} plays${(track.listeners ?? 0) > 0 ? ` by ${whole.format(track.listeners!)} listeners` : ''}${track.playsFrom ? ` on ${track.playsFrom}` : ''}`
       : '',
     (track.playsHere ?? 0) > 0 ? `Played ${whole.format(track.playsHere!)} time${track.playsHere === 1 ? '' : 's'} here` : ''
   ].filter(part => part.length > 0).join('. ');
+
+const sourceSites: Record<string, string> = { 'Last.fm': 'https://www.last.fm', ListenBrainz: 'https://listenbrainz.org' };
 
 const morePlayed = (a: Track, b: Track) => (b.plays ?? -1) - (a.plays ?? -1) || (b.playsHere ?? 0) - (a.playsHere ?? 0);
 
@@ -70,7 +72,7 @@ const TrackList = ({
   const [byPlays, setByPlays] = useState(false);
 
   const counted = tracks.some(track => (track.plays ?? 0) > 0 || (track.playsHere ?? 0) > 0);
-  const fromLastFm = tracks.some(track => (track.plays ?? 0) > 0);
+  const sources = [...new Set(tracks.filter(track => (track.plays ?? 0) > 0 && track.playsFrom).map(track => track.playsFrom!))];
   const rows = tracks.map((track, index) => ({ track, number: track.trackNumber ?? index + 1 }));
   const shown = rankable && counted && byPlays ? [...rows].sort((a, b) => morePlayed(a.track, b.track)) : rows;
 
@@ -191,9 +193,21 @@ const TrackList = ({
         })}
       </ol>
 
-      {fromLastFm && (
+      {sources.length > 0 && (
         <p className="hint track-credit">
-          Play numbers from <a href="https://www.last.fm" target="_blank" rel="noreferrer">Last.fm</a>
+          Play numbers from{' '}
+          {sources.map((source, index) => (
+            <Fragment key={source}>
+              {index > 0 && ' and '}
+              {sourceSites[source] ? (
+                <a href={sourceSites[source]} target="_blank" rel="noreferrer">
+                  {source}
+                </a>
+              ) : (
+                source
+              )}
+            </Fragment>
+          ))}
         </p>
       )}
     </div>

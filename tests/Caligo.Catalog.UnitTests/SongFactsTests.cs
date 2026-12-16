@@ -25,12 +25,12 @@ public class SongFactsTests
         _store.Setup(s => s.NextSongAsync(Now - SongFacts.PlaysFor, It.IsAny<CancellationToken>()))
               .ReturnsAsync(new SongToCount(7, "Radiohead", "Creep (Remastered)"));
         _plays.Setup(p => p.PlaysAsync("Radiohead", "Creep", It.IsAny<CancellationToken>()))
-              .ReturnsAsync(new SongPlaysFound(100, 10));
+              .ReturnsAsync(new SongPlaysFound(100, 10, "ListenBrainz"));
 
         Assert.True(await Facts().CountPlaysAsync());
 
         _plays.Verify(p => p.PlaysAsync("Radiohead", "Creep (Remastered)", It.IsAny<CancellationToken>()), Times.Once);
-        _store.Verify(s => s.SavePlaysAsync(7, new SongPlaysFound(100, 10), Now, It.IsAny<CancellationToken>()), Times.Once);
+        _store.Verify(s => s.SavePlaysAsync(7, new SongPlaysFound(100, 10, "ListenBrainz"), Now, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

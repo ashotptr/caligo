@@ -1175,7 +1175,8 @@ namespace Caligo.Catalog.Infrastructure.Persistence
                     licences.GetValueOrDefault(s.ContentId),
                     plays.GetValueOrDefault(s.SongId)?.Plays,
                     plays.GetValueOrDefault(s.SongId)?.Listeners,
-                    here.GetValueOrDefault(s.ContentId)))
+                    here.GetValueOrDefault(s.ContentId),
+                    plays.GetValueOrDefault(s.SongId)?.Source))
                 .ToList();
         }
 

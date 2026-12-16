@@ -30,7 +30,7 @@ public class LastFmPlaysTests : IClassFixture<SqliteApiFactory>
     {
         var lastFm = new FakeLastFm(HttpStatusCode.OK, Found);
 
-        Assert.Equal(new SongPlaysFound(1234, 56), await Plays(lastFm).PlaysAsync("Panchiko", "Glazing & Co"));
+        Assert.Equal(new SongPlaysFound(1234, 56, "Last.fm"), await Plays(lastFm).PlaysAsync("Panchiko", "Glazing & Co"));
 
         var asked = lastFm.Requests.Single();
         Assert.StartsWith("https://ws.audioscrobbler.com/2.0/?method=track.getInfo&format=json&autocorrect=1&", asked);
@@ -80,7 +80,7 @@ public class LastFmPlaysTests : IClassFixture<SqliteApiFactory>
     {
         var lastFm = new FakeLastFm(HttpStatusCode.OK, """{"track":{"playcount":"-5","listeners":"many"}}""");
 
-        Assert.Equal(new SongPlaysFound(0, 0), await Plays(lastFm).PlaysAsync("a", "b"));
+        Assert.Equal(new SongPlaysFound(0, 0, "Last.fm"), await Plays(lastFm).PlaysAsync("a", "b"));
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public class LastFmPlaysTests : IClassFixture<SqliteApiFactory>
         {
             services.AddLogging(logging => logging.AddProvider(new Collected(logged)));
             services.Configure<LastFmOptions>(options => options.ApiKey = Key);
-            services.AddHttpClient<ISongPlaysSource, LastFmPlays>().ConfigurePrimaryHttpMessageHandler(() => lastFm);
+            services.AddHttpClient<LastFmPlays>().ConfigurePrimaryHttpMessageHandler(() => lastFm);
             services.AddHttpClient<IDeezerCatalog, DeezerCatalog>().ConfigurePrimaryHttpMessageHandler(() => deezer);
         }));
         using var scope = app.Services.CreateScope();
@@ -113,7 +113,7 @@ public class LastFmPlaysTests : IClassFixture<SqliteApiFactory>
         var plays = await scope.ServiceProvider.GetRequiredService<ISongPlaysSource>().PlaysAsync("Panchiko", "Glazing");
         await scope.ServiceProvider.GetRequiredService<IDeezerCatalog>().FindArtistAsync("Panchiko");
 
-        Assert.Equal(new SongPlaysFound(1234, 56), plays);
+        Assert.Equal(new SongPlaysFound(1234, 56, "Last.fm"), plays);
         Assert.Contains(Key, lastFm.Requests.Single());
         Assert.Contains(logged, line => line.Contains("api.deezer.com", StringComparison.Ordinal));
         Assert.DoesNotContain(logged, line => line.Contains(Key, StringComparison.Ordinal));

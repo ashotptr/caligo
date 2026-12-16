@@ -60,6 +60,7 @@ namespace Caligo.Catalog.Infrastructure.Music
             {
                 row.Plays = plays.Plays;
                 row.Listeners = plays.Listeners;
+                row.Source = plays.Source;
             }
 
             row.CheckedAt = now;

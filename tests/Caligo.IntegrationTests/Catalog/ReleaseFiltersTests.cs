@@ -87,7 +87,7 @@ public class ReleaseFiltersTests : IAsyncLifetime
 
         foreach (var (title, plays) in new[] { ("Alpha One", 300L), ("Alpha Two", 400L), ("Beta One", 5000L), ("Gamma", 500L) })
         {
-            db.SongPlays.Add(new SongPlays { SongId = songs[title].SongId, Plays = plays, Listeners = plays / 10, CheckedAt = Checked });
+            db.SongPlays.Add(new SongPlays { SongId = songs[title].SongId, Plays = plays, Listeners = plays / 10, Source = "Last.fm", CheckedAt = Checked });
         }
 
         var plan = await db.SubscriptionPlans.Select(p => p.SubscriptionPlanId).FirstAsync();
@@ -197,7 +197,7 @@ public class ReleaseFiltersTests : IAsyncLifetime
 
         var one = album!.Tracks.Single(t => t.Title == "Alpha One");
         var two = album.Tracks.Single(t => t.Title == "Alpha Two");
-        Assert.Equal(((long?)300, (long?)30, 2), (one.Plays, one.Listeners, one.PlaysHere));
+        Assert.Equal(((long?)300, (long?)30, 2, "Last.fm"), (one.Plays, one.Listeners, one.PlaysHere, one.PlaysFrom));
         Assert.Equal(((long?)400, 0), (two.Plays, two.PlaysHere));
     }
 
@@ -231,6 +231,10 @@ public class ReleaseFiltersTests : IAsyncLifetime
         await store.SavePlaysAsync(gamma, null, Checked.AddDays(1));
         var kept = await db.SongPlays.AsNoTracking().SingleAsync(p => p.SongId == gamma);
         Assert.Equal(((long?)500, Checked.AddDays(1)), (kept.Plays, kept.CheckedAt));
+
+        await store.SavePlaysAsync(gamma, new SongPlaysFound(700, 70, "ListenBrainz"), Checked.AddDays(2));
+        var counted = await db.SongPlays.AsNoTracking().SingleAsync(p => p.SongId == gamma);
+        Assert.Equal(((long?)700, (long?)70, "ListenBrainz"), (counted.Plays, counted.Listeners, counted.Source));
 
         var release = await store.NextReleaseAsync(Checked.AddDays(-30));
         Assert.Equal(("album", "Alpha", "Band A"), (release!.Kind, release.Title, release.Artist));
