@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
 using Caligo.Catalog.Application.Abstractions;
@@ -125,6 +128,68 @@ public class SongFactsTests
         _store.Verify(s => s.SavePlaysAsync(9, null, Now, It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Theory]
+    [InlineData("connection")]
+    [InlineData("timeout")]
+    public async Task ASongTheNetworkDropped_IsNotMarked_SoTheSameOneIsAskedAgain(string blip)
+    {
+        _plays.Setup(p => p.Ready).Returns(true);
+        _store.Setup(s => s.NextSongAsync(It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+              .ReturnsAsync(new SongToCount(10, "Band", "Song"));
+        _plays.Setup(p => p.PlaysAsync("Band", "Song", It.IsAny<CancellationToken>())).ThrowsAsync(Failure(blip));
+
+        var thrown = await Assert.ThrowsAnyAsync<Exception>(() => Facts().CountPlaysAsync());
+
+        Assert.True(SongFacts.Unreachable(thrown));
+        _store.Verify(
+            s => s.SavePlaysAsync(It.IsAny<int>(), It.IsAny<SongPlaysFound?>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task AReleaseTheNetworkDropped_IsNotMarked()
+    {
+        _store.Setup(s => s.NextReleaseAsync(It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+              .ReturnsAsync(new ReleaseToFind("album", 6, "AM", "Arctic Monkeys", null));
+        _deezer.Setup(d => d.FindAlbumAsync("Arctic Monkeys", "AM", It.IsAny<CancellationToken>()))
+               .ThrowsAsync(Failure("dns"));
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => Facts().FindFactsAsync());
+
+        _store.Verify(
+            s => s.SaveReleaseAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<DeezerAlbumFacts?>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Theory]
+    [InlineData("connection", true)]
+    [InlineData("dns", true)]
+    [InlineData("reset", true)]
+    [InlineData("socket", true)]
+    [InlineData("timeout", true)]
+    [InlineData("not found", false)]
+    [InlineData("not json", false)]
+    [InlineData("refused", false)]
+    [InlineData("canceled", false)]
+    [InlineData("other", false)]
+    public void OnlyANetworkFailure_CountsAsUnreachable(string kind, bool unreachable)
+    {
+        Assert.Equal(unreachable, SongFacts.Unreachable(Failure(kind)));
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 2)]
+    [InlineData(2, 4)]
+    [InlineData(3, 8)]
+    [InlineData(4, 16)]
+    [InlineData(5, 30)]
+    [InlineData(40, 30)]
+    public void TheWaitAfterANetworkFailure_DoublesUpToHalfAnHour(int blips, int minutes)
+    {
+        Assert.Equal(TimeSpan.FromMinutes(minutes), SongFacts.RetryIn(blips));
+    }
+
     [Fact]
     public async Task NothingLeft_MeansNoStep()
     {
@@ -157,4 +222,18 @@ public class SongFactsTests
     {
         Assert.Equal(id, SongFacts.DeezerAlbumId(link));
     }
+
+    private static Exception Failure(string kind) => kind switch
+    {
+        "connection" => new HttpRequestException(HttpRequestError.ConnectionError, "Connection refused"),
+        "dns" => new HttpRequestException(HttpRequestError.NameResolutionError, "No such host is known."),
+        "reset" => new HttpRequestException("Error while copying content to a stream.", new IOException("Connection reset by peer")),
+        "socket" => new HttpRequestException("An error occurred while sending the request.", new SocketException((int)SocketError.ConnectionReset)),
+        "timeout" => new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 100 seconds elapsing.", new TimeoutException()),
+        "not found" => new HttpRequestException("Not Found", null, HttpStatusCode.NotFound),
+        "not json" => new HttpRequestException("ListenBrainz did not answer with JSON.", new JsonException()),
+        "refused" => new HttpRequestException("Deezer refused the request (600)."),
+        "canceled" => new TaskCanceledException(),
+        _ => new InvalidOperationException(),
+    };
 }

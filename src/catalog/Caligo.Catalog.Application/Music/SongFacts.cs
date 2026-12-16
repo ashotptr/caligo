@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using Caligo.Catalog.Application.Abstractions;
 
@@ -7,6 +8,8 @@ public sealed partial class SongFacts
 {
     public static readonly TimeSpan PlaysFor = TimeSpan.FromDays(7);
     public static readonly TimeSpan MissingFor = TimeSpan.FromDays(30);
+    public static readonly TimeSpan FirstRetry = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan LastRetry = TimeSpan.FromMinutes(30);
 
     private readonly ISongFactsStore _store;
     private readonly ISongPlaysSource _plays;
@@ -53,7 +56,7 @@ public sealed partial class SongFacts
                 }
             }
         }
-        catch (Exception ex) when (ex is not MusicSourceBusyException and not OperationCanceledException)
+        catch (Exception ex) when (ex is not MusicSourceBusyException and not OperationCanceledException && !Unreachable(ex))
         {
             await _store.SavePlaysAsync(song.SongId, null, Now(), cancellationToken);
             throw;
@@ -88,7 +91,7 @@ public sealed partial class SongFacts
 
             facts = id is null ? null : await _deezer.AlbumFactsAsync(id, cancellationToken);
         }
-        catch (Exception ex) when (ex is not MusicSourceBusyException and not OperationCanceledException)
+        catch (Exception ex) when (ex is not MusicSourceBusyException and not OperationCanceledException && !Unreachable(ex))
         {
             await _store.SaveReleaseAsync(release.Kind, release.Id, null, Now(), cancellationToken);
             throw;
@@ -103,6 +106,18 @@ public sealed partial class SongFacts
 
         return true;
     }
+
+    public static bool Unreachable(Exception ex) => ex switch
+    {
+        HttpRequestException { StatusCode: not null } => false,
+        HttpRequestException { HttpRequestError: not HttpRequestError.Unknown } => true,
+        TaskCanceledException { InnerException: TimeoutException } => true,
+        IOException or SocketException => true,
+        _ => ex.InnerException is { } inner && Unreachable(inner),
+    };
+
+    public static TimeSpan RetryIn(int blips) =>
+        TimeSpan.FromTicks(Math.Min(FirstRetry.Ticks << Math.Clamp(blips, 0, 5), LastRetry.Ticks));
 
     public static string Plain(string title) => TitleEnd().Split(title, 2)[0].Trim();
 

@@ -73,7 +73,10 @@ public sealed class SongFactsService : BackgroundService
         {
             await using var scope = _scopes.CreateAsyncScope();
 
-            if (await half.Step(scope.ServiceProvider.GetRequiredService<SongFacts>(), stoppingToken))
+            var worked = await half.Step(scope.ServiceProvider.GetRequiredService<SongFacts>(), stoppingToken);
+            half.Blips = 0;
+
+            if (worked)
             {
                 half.Done++;
                 half.NextAt = _time.GetUtcNow();
@@ -85,11 +88,21 @@ public sealed class SongFactsService : BackgroundService
         }
         catch (MusicSourceBusyException ex)
         {
+            half.Blips = 0;
             _logger.LogInformation("Looking up {Facts} waits: {Reason}", half.Name, ex.Message);
             half.NextAt = _time.GetUtcNow() + ex.RetryAfter;
         }
+        catch (Exception ex) when (SongFacts.Unreachable(ex) && !stoppingToken.IsCancellationRequested)
+        {
+            var wait = SongFacts.RetryIn(half.Blips++);
+            _logger.LogInformation(
+                "Looking up {Facts} could not reach the service ({Reason}); trying the same one again in {Minutes} min",
+                half.Name, ex.Message, wait.TotalMinutes);
+            half.NextAt = _time.GetUtcNow() + wait;
+        }
         catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
         {
+            half.Blips = 0;
             _logger.LogWarning(ex, "Looking up {Facts} failed; trying again later", half.Name);
             half.NextAt = _time.GetUtcNow() + AfterError;
         }
@@ -112,5 +125,7 @@ public sealed class SongFactsService : BackgroundService
         public DateTimeOffset NextAt { get; set; } = DateTimeOffset.MinValue;
 
         public int Done { get; set; }
+
+        public int Blips { get; set; }
     }
 }
